@@ -313,9 +313,27 @@ function enlaceEstadoCliente(r){
   else if(ultimoSeguimiento(r)?.resultado==='Retrasado')estado='Tu pedido tiene un retraso registrado.';
   else if(r.estado==='Programado')estado='El envío de tu pedido está programado.';
   else estado='Tu envío está registrado.';
-  const fecha=fechaCal(r);
-  const mensaje=['Hola, '+(r.cliente||'buen día')+'. Te escribimos de MI LOSA sobre tu pedido '+(r.ordenCompra?.folio||r.folio)+'.',estado];
-  if(fecha && r.estado!=='Entregado')mensaje.push('Entrega prevista: '+fecha.split('-').reverse().join('/')+'.');
+  const fecha=fechaCal(r),oc=r.ordenCompra||{};
+  const dato=c=>{const v=r[c]!=null&&r[c]!==''?r[c]:oc[c];return v==null||v===''||isNaN(Number(v))?null:Number(v)};
+  const q=v=>'Q '+new Intl.NumberFormat('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
+  const m2=dato('metrosAcordados')??dato('metros'),precio=dato('precioMetro'),total=dato('totalAcordado'),anticipo=dato('anticipo');
+  const nombre=String(r.cliente||oc.cliente||'').trim();
+  const mensaje=['Hola'+(nombre?', *'+nombre+'*':'')+' 👋','Gracias por confiar en *MI LOSA*. Te compartimos el estado de tu pedido:','',
+    '📋 *Pedido:* '+(oc.folio||r.folio),'✅ *Estado:* '+estado];
+  if(fecha && r.estado!=='Entregado'){
+    const [a,m,d]=fecha.split('-').map(Number);
+    mensaje.push('📅 *Entrega prevista:* '+new Date(a,m-1,d).toLocaleDateString('es-GT',{weekday:'long',day:'numeric',month:'long',year:'numeric'}));
+  }
+  const resumen=[];
+  if(m2!=null)resumen.push('📐 Superficie: *'+new Intl.NumberFormat('es-GT',{maximumFractionDigits:2}).format(m2)+' m²*');
+  if(precio!=null)resumen.push('🏷️ Precio por m²: '+q(precio));
+  if(total!=null)resumen.push('💰 *Total acordado: '+q(total)+'*');
+  if(total!=null && anticipo){
+    const saldo=Math.max(0,Math.round((total-anticipo-(Number(r.saldoCobrado)||0))*100)/100);
+    resumen.push('🧾 Anticipo recibido: '+q(anticipo),saldo?'⏳ Saldo pendiente: '+q(saldo):'✔️ Pedido pagado en su totalidad');
+  }
+  if(resumen.length)mensaje.push('','*Resumen de lo acordado*',...resumen);
+  mensaje.push('','Cualquier duda, responde a este mensaje y con gusto te atendemos. 🤝','*MI LOSA* · Losas y viguetas prefabricadas');
   return 'https://wa.me/'+numero+'?text='+encodeURIComponent(mensaje.join('\n'));
 }
 function botonAvisarCliente(padre,r){
