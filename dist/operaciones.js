@@ -307,7 +307,7 @@ function enlaceEstadoCliente(r){
   if(r.etapa==='cotizacion'){
     estado=({'Pendiente de medidas':'Tu orden ya fue recibida en fábrica y está pendiente de las medidas de las viguetas.',
       'En fabricación':'Tus viguetas están en fabricación.',
-      'Terminada':'La fabricación de tus viguetas terminó. El pedido está listo para preparar el envío.'})[r.fabricacion?.estado]||'Tu orden de compra está registrada.';
+      'Terminada':'La fabricación de tus viguetas terminó. El pedido está listo para preparar el envío.'})[r.fabricacion?.estado]||'Tu orden de compra está confirmada.';
   }else if(r.estado==='Entregado')estado='Tu pedido figura como entregado.';
   else if(r.estado==='En camino')estado='Tu pedido está en camino.';
   else if(ultimoSeguimiento(r)?.resultado==='Retrasado')estado='Tu pedido tiene un retraso registrado.';
@@ -318,22 +318,20 @@ function enlaceEstadoCliente(r){
   const q=v=>'Q '+new Intl.NumberFormat('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
   const m2=dato('metrosAcordados')??dato('metros'),precio=dato('precioMetro'),total=dato('totalAcordado'),anticipo=dato('anticipo');
   const nombre=String(r.cliente||oc.cliente||'').trim();
-  const mensaje=['Hola'+(nombre?', *'+nombre+'*':'')+' 👋','Gracias por confiar en *MI LOSA*. Te compartimos el estado de tu pedido:','',
-    '📋 *Pedido:* '+(oc.folio||r.folio),'✅ *Estado:* '+estado];
-  if(fecha && r.estado!=='Entregado'){
-    const [a,m,d]=fecha.split('-').map(Number);
-    mensaje.push('📅 *Entrega prevista:* '+new Date(a,m-1,d).toLocaleDateString('es-GT',{weekday:'long',day:'numeric',month:'long',year:'numeric'}));
-  }
-  const resumen=[];
-  if(m2!=null)resumen.push('📐 Superficie: *'+new Intl.NumberFormat('es-GT',{maximumFractionDigits:2}).format(m2)+' m²*');
-  if(precio!=null)resumen.push('🏷️ Precio por m²: '+q(precio));
-  if(total!=null)resumen.push('💰 *Total acordado: '+q(total)+'*');
+  const mensaje=['Hola'+(nombre?', *'+nombre+'*':'')+' 👷','Gracias por confiar en *MI LOSA* 🏗️','',
+    '✅ *'+estado.replace(/\.$/,'')+'*','📄 Pedido: *'+(oc.folio||r.folio)+'*',''];
+  if(m2!=null)mensaje.push('📐 Área: *'+new Intl.NumberFormat('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2}).format(m2)+' m²*');
+  if(total!=null)mensaje.push('💰 Precio acordado: *'+q(total)+'*');
   if(total!=null && anticipo){
     const saldo=Math.max(0,Math.round((total-anticipo-(Number(r.saldoCobrado)||0))*100)/100);
-    resumen.push('🧾 Anticipo recibido: '+q(anticipo),saldo?'⏳ Saldo pendiente: '+q(saldo):'✔️ Pedido pagado en su totalidad');
+    mensaje.push(saldo?'🧾 Anticipo: '+q(anticipo)+' · Saldo: '+q(saldo):'🧾 Pedido pagado en su totalidad. ¡Gracias!');
   }
-  if(resumen.length)mensaje.push('','*Resumen de lo acordado*',...resumen);
-  mensaje.push('','Cualquier duda, responde a este mensaje y con gusto te atendemos. 🤝','*MI LOSA* · Losas y viguetas prefabricadas');
+  if(fecha && r.estado!=='Entregado'){
+    const [a,m,d]=fecha.split('-').map(Number);
+    mensaje.push('🚚 Entrega prevista: *'+new Date(a,m-1,d).toLocaleDateString('es-GT',{weekday:'long'})+' '+d.toString().padStart(2,'0')+'/'+String(m).padStart(2,'0')+'/'+a+'*');
+    mensaje.push('','Nuestro equipo te contactará antes de la entrega para coordinar el acceso a la obra.');
+  }else mensaje.push('');
+  mensaje.push('Si tienes cualquier duda, responde a este mensaje y con gusto te atendemos. 🤝','','_MI LOSA · Losas y viguetas prefabricadas_');
   return 'https://wa.me/'+numero+'?text='+encodeURIComponent(mensaje.join('\n'));
 }
 function botonAvisarCliente(padre,r){
