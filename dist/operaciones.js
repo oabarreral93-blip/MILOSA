@@ -349,10 +349,35 @@ function botonAvisarCliente(padre,r){
   const url=enlaceEstadoCliente(r);
   if(!url){
     piezaCal('small','Para avisar por WhatsApp, registra un teléfono válido del cliente.',padre);
-    return;
+    botonRecordatorio(padre,r);return;
   }
   const enlace=piezaCal('a','Avisar estado por WhatsApp',padre);
   enlace.className='enlace-accion';enlace.href=url;enlace.target='_blank';enlace.rel='noopener noreferrer';
+  botonRecordatorio(padre,r);
+}
+function enlaceGoogleCalendar(r){
+  const fecha=fechaCal(r);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha||''))return '';
+  const oc=r.ordenCompra||{},dia=fecha.replace(/-/g,'');
+  const folio=oc.folio||r.folio,cliente=r.cliente||oc.cliente||'Cliente';
+  const m2=Number(r.metrosAcordados||r.metros||oc.metrosAcordados);
+  const saldo=typeof balanceCobro==='function'?balanceCobro(r):null;
+  const detalles=['Pedido pendiente de entregar hoy.','Pedido: '+folio,'Cliente: '+cliente,
+    (r.telefono||oc.telefono)&&'Teléfono: '+(r.telefono||oc.telefono),
+    (r.direccion||oc.direccion)&&'Obra: '+(r.direccion||oc.direccion),
+    m2>0&&'Área: '+m2+' m²',
+    r.fabricacion?.estado&&'Fabricación: '+r.fabricacion.estado,
+    saldo>0&&'Saldo por cobrar: Q '+(saldo/100).toLocaleString('es-GT',{minimumFractionDigits:2})].filter(Boolean).join('\n');
+  const q=new URLSearchParams({action:'TEMPLATE',text:'Entrega pendiente: '+cliente+' ('+folio+')',
+    dates:dia+'T070000/'+dia+'T073000',ctz:'America/Guatemala',details:detalles,location:r.direccion||oc.direccion||''});
+  return 'https://calendar.google.com/calendar/render?'+String(q).replace('%2F','/');
+}
+function botonRecordatorio(padre,r){
+  const url=enlaceGoogleCalendar(r);
+  if(!url)return;
+  const enlace=piezaCal('a','Recordatorio en Google Calendar',padre);
+  enlace.className='enlace-accion';enlace.href=url;enlace.target='_blank';enlace.rel='noopener noreferrer';
+  enlace.title='Crea un evento el día de entrega a las 7:00 a. m.';
 }
 
 function compartirMedidas(padre,r){
