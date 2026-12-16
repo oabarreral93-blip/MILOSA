@@ -49,6 +49,7 @@ function dibujarCalendario(){
     detalleOperacion(div,r);
     piezaCal('button','Ver nota',div).onclick=()=>mostrarNota(r);
     piezaCal('button','Editar envío',div).onclick=()=>editarEnvio(r);
+    if(window.botonRecordatorio)botonRecordatorio(div,r);
   }
 }
 async function sincronizarCalendario(){
