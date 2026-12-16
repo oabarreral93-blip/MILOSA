@@ -185,19 +185,21 @@ function ordenFabricacion(r){
   for(const label of ['Longitud de cada vigueta','Cantidad de viguetas'])piezaCal('th',label,cab).scope='col';
   const cuerpo=tabla.createTBody();let piezas=0;
   const formato=new Intl.NumberFormat('es-GT',{maximumFractionDigits:15,useGrouping:false});
+  const nombreCliente=String(r.cliente||r.ordenCompra?.cliente||'').trim();
   const mensaje=[
-    'MI LOSA · Orden de fabricación OF-'+r.folio,
-    'Emisión: '+relojMilosa.format(emitido)+' (Guatemala)',
-    'Entrega: '+fechaCal(r).split('-').reverse().join('/'),
-    'Cliente: '+r.cliente,
-    'Obra: '+r.direccion,
+    'Hola'+(nombreCliente?', *'+nombreCliente+'*':'')+' 👷',
+    '¡Buenas noticias! Ya estamos fabricando el material de tu obra 🏗️',
     '',
-    'Viguetas a fabricar'
-  ];
+    '🔧 Orden de fabricación: *OF-'+r.folio+'*',
+    r.ordenCompra?'📄 Pedido: *'+r.ordenCompra.folio+'*':null,
+    r.direccion?'📍 Obra: '+r.direccion:null,
+    '',
+    '*Esto es lo que estamos preparando para ti:*'
+  ].filter(x=>x!==null);
   let metrosTotales=0;
   for(const [metros,cantidad] of medidasOrden(r)){
     const longitud=formato.format(metros)+(metros===1?' metro':' metros');
-    mensaje.push(cantidad+(cantidad===1?' vigueta de ':' viguetas de ')+longitud);
+    mensaje.push('▫️ '+cantidad+(cantidad===1?' vigueta de ':' viguetas de ')+longitud);
     const fila=cuerpo.insertRow();
     fila.insertCell().textContent=longitud;
     fila.insertCell().textContent=cantidad;
@@ -205,9 +207,13 @@ function ordenFabricacion(r){
     metrosTotales+=metros*cantidad;
   }
   const totalMetros=new Intl.NumberFormat('es-GT',{maximumFractionDigits:3}).format(metrosTotales);
-  mensaje.push('Total: '+piezas+(piezas===1?' pieza':' piezas')+' · '+totalMetros+' m lineales');
-  if(r.observaciones?.trim())mensaje.push('Observaciones: '+r.observaciones.trim());
-  const compartir=by('wa-orden');compartir.href='https://wa.me/?text='+encodeURIComponent(mensaje.join('\n'));compartir.hidden=false;
+  mensaje.push('📦 Total: *'+piezas+(piezas===1?' pieza':' piezas')+'* ('+totalMetros+' m lineales)');
+  const area=Number(r.fabricacion?.superficie||r.metros||r.metrosAcordados||r.ordenCompra?.metrosAcordados);
+  if(area>0)mensaje.push('📐 Área: *'+new Intl.NumberFormat('es-GT',{minimumFractionDigits:2,maximumFractionDigits:2}).format(area)+' m²*');
+  const entregaOF=fechaCal(r);
+  if(entregaOF){const [a,m,d]=entregaOF.split('-').map(Number);mensaje.push('🚚 Entrega prevista: *'+new Date(a,m-1,d).toLocaleDateString('es-GT',{weekday:'long'})+' '+entregaOF.split('-').reverse().join('/')+'*')}
+  mensaje.push('','Tomamos en cuenta cada medida que nos compartiste para que todo quede a la perfección. Si necesitas ajustar algo o tienes alguna pregunta, responde a este mensaje: te escuchamos. 🤝','','_MI LOSA · Losas y viguetas prefabricadas_');
+  const compartir=by('wa-orden');compartir.textContent='Avisar al cliente por WhatsApp';compartir.href='https://wa.me/'+numeroCliente(r)+'?text='+encodeURIComponent(mensaje.join('\n'));compartir.hidden=false;
   const pie=tabla.createTFoot().insertRow();['Total de viguetas',piezas].forEach(x=>pie.insertCell().textContent=x);
   if(r.observaciones)piezaCal('p','Observaciones del envío: '+r.observaciones,doc);
   const firmas=piezaCal('div','',doc);firmas.className='firmas';piezaCal('span','Responsable de fabricación',firmas);piezaCal('span','Revisó',firmas);
@@ -297,17 +303,22 @@ function botonEnviarFabrica(padre,r){
     }catch(error){by('notice').textContent=error.message;boton.disabled=false}
   };
 }
-function enlaceEstadoCliente(r){
+function numeroCliente(r){
   const original=String(r.telefono||r.ordenCompra?.telefono||'').trim();
   if(!/^(?:\+|00)?[\d ()-]+$/.test(original))return '';
   let numero=original.replace(/\D/g,'').replace(/^00/,'');
   if(numero.length===8 && !/^(\+|00)/.test(original))numero='502'+numero;
   if(!/^[1-9]\d{8,14}$/.test(numero) || (numero.startsWith('502') && numero.length!==11))return '';
+  return numero;
+}
+function enlaceEstadoCliente(r){
+  const numero=numeroCliente(r);
+  if(!numero)return '';
   let estado;
   if(r.etapa==='cotizacion'){
-    estado=({'Pendiente de medidas':'Tu orden ya fue recibida en fábrica y está pendiente de las medidas de las viguetas.',
-      'En fabricación':'Tus viguetas están en fabricación.',
-      'Terminada':'La fabricación de tus viguetas terminó. El pedido está listo para preparar el envío.'})[r.fabricacion?.estado]||'Tu orden de compra está confirmada.';
+    estado=({'Pendiente de medidas':'Tu orden ya está en fábrica. Solo nos faltan las medidas de las viguetas para empezar.',
+      'En fabricación':'¡Ya estamos fabricando tus viguetas!',
+      'Terminada':'¡Tus viguetas están listas! Estamos preparando el envío.'})[r.fabricacion?.estado]||'Tu orden de compra está confirmada.';
   }else if(r.estado==='Entregado')estado='Tu pedido figura como entregado.';
   else if(r.estado==='En camino')estado='Tu pedido está en camino.';
   else if(ultimoSeguimiento(r)?.resultado==='Retrasado')estado='Tu pedido tiene un retraso registrado.';

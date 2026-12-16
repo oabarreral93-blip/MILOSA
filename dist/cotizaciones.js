@@ -165,7 +165,7 @@ function limpiarAnexoCompra(){
 }
 function habilitarCompartirCompra(mensaje){
   const cuerpo=encodeURIComponent(mensaje);
-  const wa=by('wa-orden');
+  const wa=by('wa-orden');wa.textContent='Compartir por WhatsApp';
   wa.href='https://wa.me/?text='+cuerpo;
   wa.hidden=false;
   by('imprimir').disabled=false;
