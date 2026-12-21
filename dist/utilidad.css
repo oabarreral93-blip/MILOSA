@@ -37,3 +37,10 @@
 @media(max-width:620px){.util-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.util-tile strong{font-size:18px}.util-fila-barra{grid-template-columns:1fr 90px;}.util-fila-barra .util-pista{grid-column:1/-1;grid-row:2}.util-fila-barra small{display:none}.util-linea,.util-fijo{grid-template-columns:1fr 1fr}.util-linea select{grid-column:1/-1}}
 @media print{body.con-utilidad header,body.con-utilidad nav,body.con-utilidad .acciones,body.con-utilidad #notice,body.con-utilidad #util-aviso,body.con-utilidad #utilidad>section:last-child,body.con-utilidad #alerta-cobro,body.con-utilidad #por-confirmar,body.con-utilidad #utilidad td:last-child,body.con-utilidad #utilidad th:last-child{display:none!important}.util-tile,.util-fila-barra{break-inside:avoid}}
 #costos-productos{margin-bottom:16px}
+.vig-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+.vig-resultado{position:sticky;top:12px}
+.vig-sub{margin:12px 0 0}
+#costo-vigueta .tabla-reporte td{font-variant-numeric:tabular-nums}
+#costo-vigueta tfoot td{font-weight:700;border-top:2px solid #302b2b}
+@media(max-width:860px){.vig-layout{grid-template-columns:1fr}.vig-resultado{position:static}}
+@media print{body.con-utilidad #form-vig input{border:0;padding:2px}.vig-layout{grid-template-columns:1fr}}
