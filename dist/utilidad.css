@@ -72,3 +72,6 @@
   body.imprimir-control #hoja-control{display:block;page:media-control}
 }
 #hoja-control .izq{text-align:left}#hoja-control td:first-child{white-space:nowrap}
+#hoja-control .izq:nth-child(2n){font-weight:600}
+#hoja-control th,#hoja-control td{padding:1px 3px}#hoja-control h2{margin:6px 0 1px}#hoja-control .control-firmas{margin-top:20px}
+#hoja-control .marca-documento{width:36mm}#hoja-control .control-firmas{margin-top:14px}#hoja-control .control-aviso{margin:3px 0}
