@@ -51,7 +51,7 @@ function pares(l){const r=[];for(let i=0;i<l.length;i+=2)r.push([...l[i],...(l[i
 
 // Reporte individual: costo real de una losa o venta de material, con el costo vigente en su fecha.
 function reporteVenta(f){
-  const r=f.r,c=costosEn(f.fecha),fecha=f.fecha.split('-').reverse().join('/');
+  const r=f.r,c=costosEn(fechaCostos(r)),fecha=f.fecha.split('-').reverse().join('/');
   const pv=x=>f.venta?pct(x/f.venta*100):'—';
   const merma=1+num(c.merma)/100;
   const datos=f.suelta?[
@@ -100,6 +100,6 @@ function reporteVenta(f){
   indic.push(['Margen neto',pct(f.ingreso?neta/f.ingreso*100:NaN)]);
   if(!f.suelta&&r.controlCobro&&balanceCobro(r)!==null){const s=balanceCobro(r)/100;indic.push(['Saldo por cobrar',r.cobroCerrado?'Cobrado':q(Math.max(0,s))])}
   bloques.push(el('h2',{textContent:'Indicadores'}),tablaControl(['Indicador','Valor','Indicador','Valor'],pares(indic),null,4));
-  bloques.push(el('p',{className:'control-nota',textContent:'Costos vigentes al '+fecha+'.'+(f.fleteEstimado?' Flete estimado con las tarifas; captura el real en «Costos reales».':'')+' Gastos fijos repartidos por m² entre las ventas del período mostrado.'}));
+  bloques.push(el('p',{className:'control-nota',textContent:'Costos vigentes al '+(r.ajusteCostos?r.ajusteCostos.split('-').reverse().join('/')+' (ajustada a costos nuevos)':fecha)+'.'+(f.fleteEstimado?' Flete estimado con las tarifas; captura el real en «Costos reales».':'')+' Gastos fijos repartidos por m² entre las ventas del período mostrado.'}));
   imprimirControl('Costo real · '+r.folio,(f.suelta?'Venta de material suelto':'Losa')+' · '+(r.cliente||''),bloques);
 }
