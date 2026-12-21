@@ -18,7 +18,6 @@ const VIG_CAMPOS=[
     ['otrosMl','Otros por metro lineal (Q)','0.01','Desmoldante, energía, agua de curado'],
     ['margen','Margen para precio de venta (%)','1','Ej. 25']]]
 ];
-const VIG_CARRETADAS=[['mezBolsas','Bolsas de cemento por mezcla','Ej. 1'],['cementoBolsa','Precio por bolsa de cemento (Q)'],['arenaCarr','Carretadas de arena por mezcla','Ej. 2'],['arenaCarrPrecio','Precio por carretada de arena (Q)','Precio del camión ÷ carretadas'],['piedrinCarr','Carretadas de piedrín por mezcla','Ej. 2.5'],['piedrinCarrPrecio','Precio por carretada de piedrín (Q)','Precio del camión ÷ carretadas'],['mezAgua','Agua y aditivo por mezcla (Q)'],['mezRinde','Metros lineales de vigueta que salen de una mezcla','Ej. 40']];
 const VIG_CONCRETO=[['concM3','Precio del concreto por m³ (Q)'],['cementoBolsa','Precio por bolsa de cemento (Q)'],['bolsasM3','Bolsas de cemento por m³'],['arenaPrecio','Precio de arena por m³ (Q)'],['arenaM3','m³ de arena por m³ de concreto'],['piedrinPrecio','Precio de piedrín por m³ (Q)'],['piedrinM3','m³ de piedrín por m³ de concreto'],['aguaM3','Agua y aditivo por m³ (Q)']];
 const VIG_ISLABON=[['islPrecio','Precio por islabón (Q)'],['varillaPrecio','Precio por varilla (Q)'],['varillaLargo','Largo de la varilla (m)'],['islLargo','Largo desarrollado de cada islabón (cm)']];
 const VIG_LARGOS=[2.5,3,3.5,4,4.5,5,5.5,6,6.5,7];
@@ -30,8 +29,7 @@ function calcVigueta(v){
     ?num(v.bolsasM3)*num(v.cementoBolsa)+num(v.arenaM3)*num(v.arenaPrecio)+num(v.piedrinM3)*num(v.piedrinPrecio)+num(v.aguaM3)
     :num(v.concM3);
   const m3Ml=num(v.base)*num(v.alto)/10000;
-  const costoMezcla=num(v.mezBolsas)*num(v.cementoBolsa)+num(v.arenaCarr)*num(v.arenaCarrPrecio)+num(v.piedrinCarr)*num(v.piedrinCarrPrecio)+num(v.mezAgua);
-  const concBase=v.concModo==='carretadas'?(num(v.mezRinde)>0?costoMezcla/num(v.mezRinde):0):m3Concreto*m3Ml;
+  const concBase=m3Concreto*m3Ml;
   const porVarilla=num(v.islLargo)>0?Math.floor(num(v.varillaLargo)*100/num(v.islLargo)):0;
   const costoIsl=v.islModo==='varilla'?(porVarilla>0?num(v.varillaPrecio)/porVarilla:0):num(v.islPrecio);
   const islPorMl=num(v.islSep)>0?100/num(v.islSep)*(num(v.islPorPos)||1):0;
@@ -45,7 +43,7 @@ function calcVigueta(v){
     ['Otros',num(v.otrosMl),0]
   ];
   const total=filas.reduce((s,f)=>s+f[1]+f[2],0);
-  return {filas,total,m3Concreto,m3Ml,costoMezcla,porVarilla,costoIsl,islPorMl,
+  return {filas,total,m3Concreto,m3Ml,porVarilla,costoIsl,islPorMl,
     joist:joistBase*d('joistDesp'),concreto:concBase*d('concDesp'),islabones:islBase*d('islDesp')+num(v.alambreMl),
     otros:num(v.otrosMl),manoObra:num(v.manoObraMl),desperdicio:filas.reduce((s,f)=>s+f[2],0)};
 }
@@ -53,7 +51,7 @@ function calcVigueta(v){
 function vigInicial(){
   const c=costos();
   if(c.vig)return {...c.vig};
-  return {concModo:'carretadas',mezBolsas:1,islModo:'precio',islPorPos:1,varillaLargo:6,margen:c.margenMeta||20,
+  return {concModo:'m3',islModo:'precio',islPorPos:1,varillaLargo:6,margen:c.margenMeta||20,
     joistPieza:c.joistPieza,joistLargo:c.joistLargo,concM3:c.concretoM3,manoObraMl:c.manoObraMl,
     ...(num(c.concretoMl)?{base:Math.round(num(c.concretoMl)*10000*100)/100,alto:1}:{})};
 }
@@ -74,7 +72,7 @@ function dibujarVigueta(){
 function llenarVig(v){
   const f=by('form-vig');
   for(const i of f.querySelectorAll('input[type=number]'))i.value=v[i.name]??'';
-  f.elements.concModo.value=v.concModo||'m3';f.elements.islModo.value=v.islModo||'precio';
+  f.elements.concModo.value=v.concModo==='mezcla'?'mezcla':'m3';f.elements.islModo.value=v.islModo||'precio';
 }
 
 function armarVigueta(){
@@ -86,11 +84,9 @@ function armarVigueta(){
     const g=el('div',{className:'grid'},...campos.map(campo));
     if(titulo==='Concreto'){
       const modo=el('label',{className:'wide'},'¿Cómo calculas el concreto?');
-      modo.append(el('select',{name:'concModo'},new Option('Por carretadas (cemento, arena y piedrín por mezcla)','carretadas'),new Option('Precio por m³ (premezclado o ya calculado)','m3'),new Option('Por mezcla: cemento, arena y piedrín','mezcla')));
+      modo.append(el('select',{name:'concModo'},new Option('Precio por m³ (premezclado o ya calculado)','m3'),new Option('Por mezcla: cemento, arena y piedrín','mezcla')));
       g.prepend(modo);
-      for(const l of g.querySelectorAll('input[name=base],input[name=alto]'))l.closest('label').dataset.conc='m3 mezcla';
-      g.append(...VIG_CARRETADAS.map(([n,etq,ph])=>{const l=campo([n,etq,n.endsWith('Carr')||n==='mezBolsas'?'0.25':'0.01',ph]);l.dataset.conc='carretadas';return l}));
-      g.append(...VIG_CONCRETO.filter(([n])=>n!=='cementoBolsa').map(([n,etq])=>{const l=campo([n,etq]);l.dataset.conc=n==='concM3'?'m3':'mezcla';return l}));
+      g.append(...VIG_CONCRETO.map(([n,etq])=>{const l=campo([n,etq]);l.dataset.conc=n==='concM3'?'m3':'mezcla';return l}));
     }
     if(titulo==='Islabones de refuerzo'){
       const modo=el('label',{className:'wide'},'¿Cómo calculas el islabón?');
@@ -125,11 +121,10 @@ function armarVigueta(){
 function calcularVig(){
   const f=by('form-vig');if(!f)return;
   const v=leerVig(),r=calcVigueta(v);
-  for(const l of f.querySelectorAll('[data-conc]'))l.hidden=!l.dataset.conc.split(' ').includes(v.concModo);
-  f.querySelector('input[name=cementoBolsa]').closest('label').hidden=v.concModo==='m3';
+  for(const l of f.querySelectorAll('[data-conc]'))l.hidden=l.dataset.conc!==v.concModo;
   for(const l of f.querySelectorAll('[data-isl]'))l.hidden=l.dataset.isl!==v.islModo;
   by('vig-sub-armadura').textContent='Armadura: '+q(r.filas[0][1])+' por metro lineal + desperdicio = '+q(r.joist);
-  by('vig-sub-concreto').textContent=v.concModo==='carretadas'?'Una mezcla cuesta '+q(r.costoMezcla)+(num(v.mezRinde)>0?' y rinde '+numero.format(num(v.mezRinde))+' m lineales: '+q(r.concreto/(1+num(v.concDesp)/100))+' por metro lineal · con desperdicio '+q(r.concreto):' · escribe cuántos metros lineales salen de una mezcla'):(v.concModo==='mezcla'?'Concreto por m³ según la mezcla: '+q(r.m3Concreto)+' · ':'')+'Volumen: '+numero.format(Math.round(r.m3Ml*1000*100)/100)+' litros de concreto por metro lineal · con desperdicio '+q(r.concreto);
+  by('vig-sub-concreto').textContent=(v.concModo==='mezcla'?'Concreto por m³ según la mezcla: '+q(r.m3Concreto)+' · ':'')+'Volumen: '+numero.format(Math.round(r.m3Ml*1000*100)/100)+' litros de concreto por metro lineal · con desperdicio '+q(r.concreto);
   by('vig-sub-islabones').textContent=(v.islModo==='varilla'?(r.porVarilla?'Salen '+r.porVarilla+' islabones por varilla, a '+q(r.costoIsl)+' cada uno · ':'Escribe el largo de la varilla y del islabón · '):'')+numero.format(Math.round(r.islPorMl*100)/100)+' islabones por metro lineal · con desperdicio y alambre '+q(r.islabones);
   by('vig-sub-mano').textContent='';
   const t=el('table',{});
