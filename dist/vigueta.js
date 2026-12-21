@@ -1,8 +1,10 @@
 // Análisis · Costo de vigueta por metro lineal: armadura, concreto, islabones de refuerzo, mano de obra y desperdicio.
 const VIG_CAMPOS=[
   ['Armadura (joist)',[
-    ['joistPieza','Precio por pieza de armadura (Q)','0.01'],
-    ['joistLargo','Largo de la pieza (m)','0.01','Ej. 6'],
+    ['joistPieza15','Peralte 15 · precio por pieza de armadura (Q)','0.01'],
+    ['joistLargo15','Peralte 15 · largo de la pieza (m)','0.01','Ej. 6'],
+    ['joistPieza10','Peralte 10 · precio por pieza de armadura (Q)','0.01'],
+    ['joistLargo10','Peralte 10 · largo de la pieza (m)','0.01','Ej. 6'],
     ['joistDesp','Desperdicio por cortes (%)','0.1','Ej. 5']]],
   ['Concreto',[
     ['base','Ancho promedio de la vigueta (cm)','0.1','Ej. 12'],
@@ -22,9 +24,11 @@ const VIG_CONCRETO=[['concM3','Precio del concreto por m³ (Q)'],['cementoBolsa'
 const VIG_ISLABON=[['islPrecio','Precio por islabón (Q)'],['varillaPrecio','Precio por varilla (Q)'],['varillaLargo','Largo de la varilla (m)'],['islLargo','Largo desarrollado de cada islabón (cm)']];
 const VIG_LARGOS=[2.5,3,3.5,4,4.5,5,5.5,6,6.5,7];
 
-function calcVigueta(v){
-  const d=k=>1+num(v[k])/100;
-  const joistBase=num(v.joistLargo)>0?num(v.joistPieza)/num(v.joistLargo):0;
+// La armadura cambia según el peralte de la losa (15 o 10 cm).
+function calcVigueta(v,peralte){
+  const d=k=>1+num(v[k])/100,p=String(peralte||v.peralteVig||'15')==='10'?'10':'15';
+  const pieza=v['joistPieza'+p]??v.joistPieza,largo=v['joistLargo'+p]??v.joistLargo;
+  const joistBase=num(largo)>0?num(pieza)/num(largo):0;
   const m3Concreto=v.concModo==='mezcla'
     ?num(v.bolsasM3)*num(v.cementoBolsa)+num(v.arenaM3)*num(v.arenaPrecio)+num(v.piedrinM3)*num(v.piedrinPrecio)+num(v.aguaM3)
     :num(v.concM3);
@@ -43,21 +47,21 @@ function calcVigueta(v){
     ['Otros',num(v.otrosMl),0]
   ];
   const total=filas.reduce((s,f)=>s+f[1]+f[2],0);
-  return {filas,total,m3Concreto,m3Ml,porVarilla,costoIsl,islPorMl,
+  return {peralte:p,filas,total,m3Concreto,m3Ml,porVarilla,costoIsl,islPorMl,
     joist:joistBase*d('joistDesp'),concreto:concBase*d('concDesp'),islabones:islBase*d('islDesp')+num(v.alambreMl),
     otros:num(v.otrosMl),manoObra:num(v.manoObraMl),desperdicio:filas.reduce((s,f)=>s+f[2],0)};
 }
 
 function vigInicial(){
   const c=costos();
-  if(c.vig)return {...c.vig};
+  if(c.vig){const v={...c.vig};for(const p of ['15','10']){v['joistPieza'+p]??=v.joistPieza;v['joistLargo'+p]??=v.joistLargo}return v}
   return {concModo:'m3',islModo:'precio',islPorPos:1,varillaLargo:6,margen:c.margenMeta||20,
-    joistPieza:c.joistPieza,joistLargo:c.joistLargo,concM3:c.concretoM3,manoObraMl:c.manoObraMl,
+    joistPieza15:c.joistPieza,joistLargo15:c.joistLargo,joistPieza10:c.joistPieza,joistLargo10:c.joistLargo,concM3:c.concretoM3,manoObraMl:c.manoObraMl,
     ...(num(c.concretoMl)?{base:Math.round(num(c.concretoMl)*10000*100)/100,alto:1}:{})};
 }
 
 function leerVig(){
-  const f=by('form-vig'),v={concModo:f.elements.concModo.value,islModo:f.elements.islModo.value};
+  const f=by('form-vig'),v={concModo:f.elements.concModo.value,islModo:f.elements.islModo.value,peralteVig:f.elements.peralteVig.value};
   for(const i of f.querySelectorAll('input[type=number]'))if(i.value!=='')v[i.name]=num(i.value);
   return v;
 }
@@ -72,7 +76,7 @@ function dibujarVigueta(){
 function llenarVig(v){
   const f=by('form-vig');
   for(const i of f.querySelectorAll('input[type=number]'))i.value=v[i.name]??'';
-  f.elements.concModo.value=v.concModo==='mezcla'?'mezcla':'m3';f.elements.islModo.value=v.islModo||'precio';
+  f.elements.concModo.value=v.concModo==='mezcla'?'mezcla':'m3';f.elements.peralteVig.value=String(v.peralteVig||'15')==='10'?'10':'15';f.elements.islModo.value=v.islModo||'precio';
 }
 
 function armarVigueta(){
@@ -82,6 +86,12 @@ function armarVigueta(){
   for(const [titulo,campos] of VIG_CAMPOS){
     const s=el('section',{},el('h2',{textContent:titulo}));
     const g=el('div',{className:'grid'},...campos.map(campo));
+    if(titulo==='Armadura (joist)'){
+      const pe=el('label',{className:'wide'},'Peralte de la losa');
+      pe.append(el('select',{name:'peralteVig'},new Option('Peralte 15 cm','15'),new Option('Peralte 10 cm','10')));
+      g.prepend(pe);
+      for(const p of ['15','10'])for(const n of ['joistPieza','joistLargo'])g.querySelector('input[name='+n+p+']').closest('label').dataset.peralte=p;
+    }
     if(titulo==='Concreto'){
       const modo=el('label',{className:'wide'},'¿Cómo calculas el concreto?');
       modo.append(el('select',{name:'concModo'},new Option('Precio por m³ (premezclado o ya calculado)','m3'),new Option('Por mezcla: cemento, arena y piedrín','mezcla')));
@@ -97,7 +107,7 @@ function armarVigueta(){
     s.append(g,el('p',{className:'hint vig-sub',id:'vig-sub-'+titulo.split(' ')[0].toLowerCase()}));
     f.append(s);
   }
-  const res=el('section',{className:'vig-resultado'},el('h2',{textContent:'Costo por metro lineal'}),el('div',{id:'vig-res'}),
+  const res=el('section',{className:'vig-resultado'},el('h2',{id:'vig-res-titulo',textContent:'Costo por metro lineal'}),el('div',{id:'vig-res'}),
     el('div',{className:'acciones',style:'margin-top:16px'},
       el('button',{type:'submit',className:'save',style:'width:auto;margin:0',textContent:'Guardar y usar en Utilidad real'}),
       el('button',{type:'button',textContent:'Imprimir / PDF',onclick:()=>window.print()})),
@@ -111,7 +121,7 @@ function armarVigueta(){
     e.preventDefault();
     const n={...costos(),vig:leerVig()};
     by('vig-estado').textContent='Guardando…';
-    try{await guardarConfig(n);delete raiz.dataset.cambios;by('vig-estado').textContent='Guardado. Utilidad real ya usa '+q(calcVigueta(n.vig).total)+' por metro lineal.'}
+    try{await guardarConfig(n);delete raiz.dataset.cambios;by('vig-estado').textContent='Guardado. Utilidad real usa '+q(calcVigueta(n.vig,'15').total)+' por metro lineal en peralte 15 y '+q(calcVigueta(n.vig,'10').total)+' en peralte 10, según cada venta.'}
     catch(error){by('vig-estado').textContent='No se pudo guardar. '+error.message}
   };
   res.querySelector('[type=submit]').onclick=e=>{e.preventDefault();f.requestSubmit()};
@@ -121,9 +131,10 @@ function armarVigueta(){
 function calcularVig(){
   const f=by('form-vig');if(!f)return;
   const v=leerVig(),r=calcVigueta(v);
+  for(const l of f.querySelectorAll('[data-peralte]'))l.hidden=l.dataset.peralte!==r.peralte;
   for(const l of f.querySelectorAll('[data-conc]'))l.hidden=l.dataset.conc!==v.concModo;
   for(const l of f.querySelectorAll('[data-isl]'))l.hidden=l.dataset.isl!==v.islModo;
-  by('vig-sub-armadura').textContent='Armadura: '+q(r.filas[0][1])+' por metro lineal + desperdicio = '+q(r.joist);
+  by('vig-sub-armadura').textContent='Armadura peralte '+r.peralte+': '+q(r.filas[0][1])+' por metro lineal + desperdicio = '+q(r.joist);
   by('vig-sub-concreto').textContent=(v.concModo==='mezcla'?'Concreto por m³ según la mezcla: '+q(r.m3Concreto)+' · ':'')+'Volumen: '+numero.format(Math.round(r.m3Ml*1000*100)/100)+' litros de concreto por metro lineal · con desperdicio '+q(r.concreto);
   by('vig-sub-islabones').textContent=(v.islModo==='varilla'?(r.porVarilla?'Salen '+r.porVarilla+' islabones por varilla, a '+q(r.costoIsl)+' cada uno · ':'Escribe el largo de la varilla y del islabón · '):'')+numero.format(Math.round(r.islPorMl*100)/100)+' islabones por metro lineal · con desperdicio y alambre '+q(r.islabones);
   by('vig-sub-mano').textContent='';
@@ -137,10 +148,13 @@ function calcularVig(){
   const h2=tabla.createTHead().insertRow();for(const x of ['Largo de la vigueta','Costo por pieza','Precio sugerido'])h2.append(el('th',{textContent:x}));
   const b2=tabla.createTBody();
   for(const L of VIG_LARGOS){const tr=b2.insertRow();[numero.format(L)+' m',q(r.total*L),Number.isFinite(precio)?q(precio*L):'—'].forEach(x=>tr.insertCell().textContent=x)}
+  by('vig-res-titulo').textContent='Costo por metro lineal · peralte '+r.peralte;
+  const otro=calcVigueta(v,r.peralte==='15'?'10':'15');
   by('vig-res').replaceChildren(
     el('div',{className:'util-kpis'},
       tile('Costo por metro lineal',q(r.total),'Incluye '+q(r.desperdicio)+' de desperdicio','util-bien'),
-      tile('Precio de venta sugerido',Number.isFinite(precio)?q(precio)+' /m':'—','Con '+pct(num(v.margen))+' de margen sobre el precio')),
+      tile('Precio de venta sugerido',Number.isFinite(precio)?q(precio)+' /m':'—','Con '+pct(num(v.margen))+' de margen sobre el precio'),
+      tile('Peralte '+otro.peralte,q(otro.total)+' /m','Costo por metro lineal con la armadura de peralte '+otro.peralte)),
     el('div',{className:'tabla-reporte'},t),
     el('h3',{textContent:'Costo por pieza según el largo'}),
     el('div',{className:'tabla-reporte'},tabla));
