@@ -110,7 +110,7 @@ function armarVigueta(){
   const res=el('section',{className:'vig-resultado'},el('h2',{id:'vig-res-titulo',textContent:'Costo por metro lineal'}),el('div',{id:'vig-res'}),
     el('div',{className:'acciones',style:'margin-top:16px'},
       el('button',{type:'submit',className:'save',style:'width:auto;margin:0',textContent:'Guardar y usar en Utilidad real'}),
-      el('button',{type:'button',textContent:'Imprimir / PDF',onclick:()=>window.print()})),
+      el('button',{type:'button',textContent:'Reporte de control (media carta)',onclick:()=>reporteCostoVigueta()})),
     (()=>{const l=el('label',{className:'util-check util-retro'});l.append(el('input',{type:'checkbox',id:'vig-retro'}),'Corregir también las ventas anteriores (solo si el costo guardado estaba mal)');return l})(),
     el('p',{className:'hint',textContent:'Al guardar, el costo nuevo aplica a las ventas desde hoy. Las ventas anteriores conservan el costo que tenían.'}),
     el('p',{id:'vig-estado',role:'status',className:'notice'}));
