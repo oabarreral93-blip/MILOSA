@@ -28,14 +28,14 @@ function costos(){
   return c;
 }
 // Costo de fabricar un metro lineal de vigueta: armadura (joist) + concreto. La mano de obra va aparte.
-function partesVigueta(c){
-  if(c.vig&&window.calcVigueta){const r=calcVigueta(c.vig);return {joist:r.joist,concreto:r.concreto,islabones:r.islabones+r.otros,manoObra:r.manoObra,conDesperdicio:true}}
+function partesVigueta(c,peralte){
+  if(c.vig&&window.calcVigueta){const r=calcVigueta(c.vig,peralte);return {joist:r.joist,concreto:r.concreto,islabones:r.islabones+r.otros,manoObra:r.manoObra,conDesperdicio:true}}
   const joist=num(c.joistLargo)>0?num(c.joistPieza)/num(c.joistLargo):0;
   const concreto=num(c.concretoM3)*num(c.concretoMl);
   if(!joist&&!concreto)return {joist:num(c.costo.vigueta),concreto:0,islabones:0,manoObra:num(c.manoObraMl)}; // costo único de la versión anterior
   return {joist,concreto,islabones:0,manoObra:num(c.manoObraMl)};
 }
-const costoUnitario=(c,k)=>k==='vigueta'?(p=>p.joist+p.concreto+p.islabones)(partesVigueta(c)):num(c.costo[k]);
+const costoUnitario=(c,k,peralte)=>k==='vigueta'?(p=>p.joist+p.concreto+p.islabones)(partesVigueta(c,peralte)):num(c.costo[k]);
 const fijosMensuales=c=>c.fijos.reduce((s,f)=>s+num(f.monto),0);
 const esGeneral=c=>c.regimen==='simplificado'||c.regimen==='utilidades';
 
@@ -70,7 +70,7 @@ function analizarVenta(r,c){
   const ingreso=esGeneral(c)?venta/1.12:venta;
   const merma=1+num(c.merma)/100;
   const costoMaterial=PRODUCTOS.reduce((s,[k])=>k==='vigueta'?s:s+material[k]*num(c.costo[k]),0)*merma;
-  const pv=partesVigueta(c);
+  const pv=partesVigueta(c,suelta?'15':r.peralte);
   const mv=pv.conDesperdicio?1:merma; // la calculadora de vigueta ya incluye su desperdicio
   const armadura=material.vigueta*pv.joist*mv,concreto=material.vigueta*pv.concreto*mv,islabones=material.vigueta*pv.islabones*mv;
   const manoObra=material.vigueta*pv.manoObra;
@@ -200,7 +200,7 @@ function dibujarUtilidad(){
   for(const [k,nombre,unidad] of PRODUCTOS){
     if(!material[k]&&!costoUnitario(c,k))continue;
     const cantidad=k==='malla'?mostrarMallas(Math.round(material[k]*4)/4):numero.format(Math.round(material[k]*100)/100);
-    const detalle=[k==='vigueta'?numero.format(piezas)+' piezas':null,materialSuelto[k]?numero.format(materialSuelto[k])+' en venta suelta':null,costoUnitario(c,k)?'Costo '+q(material[k]*costoUnitario(c,k)):null].filter(Boolean).join(' · ');
+    const detalle=[k==='vigueta'?numero.format(piezas)+' piezas':null,materialSuelto[k]?numero.format(materialSuelto[k])+' en venta suelta':null,k==='vigueta'?(t.armadura+t.concreto+t.islabones?'Costo '+q(t.armadura+t.concreto+t.islabones):null):costoUnitario(c,k)?'Costo '+q(material[k]*costoUnitario(c,k)):null].filter(Boolean).join(' · ');
     tiles.append(tile(nombre,cantidad+' '+unidad,detalle));
   }
   tiles.append(tile('Losa vendida',numero.format(t.metros)+' m²',numero.format(t.viajes)+' viajes de flete'));
@@ -268,8 +268,8 @@ function simularPrecio(){
   const varM2=m2Hist?hist.reduce((s,r)=>s+num(r.rigidizante)*num(c.costo.varRig)+num(r.islabon)*num(c.costo.varIsl)+num(r.baston)*num(c.costo.varBas),0)/m2Hist:0;
   const mat=calcularMateriales(m2)||{bovedillas:0,mallas:0};
   const bov=by('sim-peralte').value==='10'?'bov10':'bov15';
-  const costoMat=(mat.bovedillas*num(c.costo[bov])+mat.mallas*num(c.costo.malla)+mlM2*m2*costoUnitario(c,'vigueta')+varM2*m2)*(1+num(c.merma)/100);
-  const mo=mlM2*m2*partesVigueta(c).manoObra;
+  const costoMat=(mat.bovedillas*num(c.costo[bov])+mat.mallas*num(c.costo.malla)+mlM2*m2*costoUnitario(c,'vigueta',by('sim-peralte').value)+varM2*m2)*(1+num(c.merma)/100);
+  const mo=mlM2*m2*partesVigueta(c,by('sim-peralte').value).manoObra;
   const viajes=num(c.capacidadViaje)>0?Math.ceil(m2/num(c.capacidadViaje)):1;
   const flete=viajes*(num(c.fleteViaje)+num(c.descargaViaje)+2*km*num(c.fleteKm));
   const mesesHist=(()=>{const fs=hist.map(fechaVenta).filter(Boolean).sort();return fs.length?Math.max(1,mesesEntre(fs[0],hoyCal())):0})();
@@ -311,8 +311,8 @@ function abrirConfigCostos(){
   }
   for(const k of ['merma','fleteViaje','descargaViaje','fleteKm','capacidadViaje','comisionVendedor','comisionTarjeta','comisionCuotas','margenMeta'])f.elements[k].value=c[k]??'';
   f.elements.regimen.value=c.regimen;
-  const pv=partesVigueta(c);
-  by('costo-vigueta-ml').textContent=c.vig?'Costo actual por metro lineal: '+q(pv.joist+pv.concreto+pv.islabones+pv.manoObra)+' (armadura, concreto, islabones, mano de obra y desperdicio).':'Aún no has calculado el costo de la vigueta.';
+  const cv=p=>(x=>x.joist+x.concreto+x.islabones+x.manoObra)(partesVigueta(c,p));
+  by('costo-vigueta-ml').textContent=c.vig?'Costo actual por metro lineal: '+q(cv('15'))+' en peralte 15 y '+q(cv('10'))+' en peralte 10 (armadura, concreto, islabones, mano de obra y desperdicio).':'Aún no has calculado el costo de la vigueta.';
   by('abrir-calc-vigueta').onclick=()=>{d.close();limpiarEditor();view('costo-vigueta')};
   const fijos=by('costos-fijos');fijos.replaceChildren();
   const fila=(x={})=>{const div=el('div',{className:'util-fijo'},el('input',{className:'concepto',placeholder:'Concepto (renta, planilla, luz…)',value:x.concepto||''}),el('input',{className:'monto',type:'number',step:'0.01',min:'0',placeholder:'Q al mes',value:x.monto??''}),el('button',{type:'button',textContent:'Quitar',onclick:()=>{div.remove();totalFijos()}}));div.querySelector('.monto').oninput=totalFijos;fijos.append(div)};
