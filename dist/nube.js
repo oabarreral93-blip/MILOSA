@@ -30,7 +30,8 @@ async function tokenActual(){
 async function remoto(ruta,op={}){return api(ruta,{...op,token:await tokenActual()})}
 const tabla='/rest/v1/envios_milosa';
 const equipo='/rest/v1/vendedores_milosa?select=correo';
-let cotizaciones=[];
+let cotizaciones=[],ventasMaterial=[],configCostos=null;
+const etapasAparte=['cotizacion','venta-material','config-costos'];
 async function leerEnvios(){
   const resultado=[];
   for(let desde=0;;desde+=500){
@@ -39,7 +40,9 @@ async function leerEnvios(){
     if(pagina.length<500)break;
   }
   cotizaciones=resultado.filter(r=>r.etapa==='cotizacion');
-  return resultado.filter(r=>r.etapa!=='cotizacion');
+  ventasMaterial=resultado.filter(r=>r.etapa==='venta-material');
+  configCostos=resultado.find(r=>r.etapa==='config-costos')||null;
+  return resultado.filter(r=>!etapasAparte.includes(r.etapa));
 }
 async function guardarRemoto(registro,anterior){
   const {folio,revision,...datos}=registro;
