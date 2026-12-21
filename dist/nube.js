@@ -36,7 +36,7 @@ async function leerEnvios(){
   const resultado=[];
   for(let desde=0;;desde+=500){
     const pagina=await remoto(tabla+'?select=folio,datos,revision&order=folio&limit=500&offset='+desde);
-    resultado.push(...pagina.map(f=>({...f.datos,folio:f.folio,revision:f.revision})));
+    resultado.push(...pagina.map(f=>({...f.datos,folio:f.folio,revision:f.revision})).filter(r=>!r.eliminado&&!r.anulada));
     if(pagina.length<500)break;
   }
   cotizaciones=resultado.filter(r=>r.etapa==='cotizacion');
@@ -53,6 +53,30 @@ async function guardarRemoto(registro,anterior){
   });
   if(!filas?.length)throw Error('El envío cambió. Actualiza la lista antes de editarlo.');
   return {...filas[0].datos,folio,revision:filas[0].revision};
+}
+// La base no permite borrar filas: eliminar marca el registro y deja de mostrarse en la app.
+async function eliminarRemoto(r){return guardarRemoto({...r,eliminado:{fecha:new Date().toISOString()}},r)}
+function botonEliminar(padre,r,nombre){
+  const boton=document.createElement('button');
+  boton.type='button';boton.className='eliminar';boton.textContent='Eliminar';
+  boton.setAttribute('aria-label','Eliminar '+nombre);
+  boton.onclick=async()=>{
+    if(!confirm('¿Eliminar '+nombre+' de '+(r.cliente||'este cliente')+'? Dejará de aparecer en cotizaciones, ventas, cobros y reportes. No se puede deshacer desde la app.'))return;
+    boton.disabled=true;
+    try{
+      await eliminarRemoto(r);
+      records=records.filter(x=>x.folio!==r.folio);
+      cotizaciones=cotizaciones.filter(x=>x.folio!==r.folio);
+      ventasMaterial=ventasMaterial.filter(x=>x.folio!==r.folio);
+      render();
+      by('notice').textContent='Se eliminó '+nombre+'.';
+    }catch(error){
+      boton.disabled=false;
+      by('notice').textContent='No se pudo eliminar. '+error.message;
+    }
+  };
+  padre.append(boton);
+  return boton;
 }
 const rutaArchivo=id=>'/storage/v1/object/milosa-croquis/'+encodeURIComponent(id);
 async function subirImagen(id,archivo){await remoto(rutaArchivo(id),{method:'POST',body:archivo,headers:{'Content-Type':archivo.type}})}

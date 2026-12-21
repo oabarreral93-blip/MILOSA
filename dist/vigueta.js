@@ -11,6 +11,8 @@ const VIG_CAMPOS=[
     ['cementoBolsa','Precio por bolsa de cemento (Q)','0.01'],
     ['arenaCarr','Carretadas de arena por mezcla','0.25','Ej. 3'],
     ['arenaCarrPrecio','Precio por carretada de arena (Q)','0.01','Precio del camión ÷ carretadas'],
+    ['piedrinCarr','Carretadas de piedrín por mezcla','0.25','Ej. 3'],
+    ['piedrinCarrPrecio','Precio por carretada de piedrín (Q)','0.01','Precio del camión ÷ carretadas'],
     ['mezAgua','Agua y aditivo por mezcla (Q)','0.01'],
     ['mezRinde','Metros lineales de vigueta que salen de una mezcla','0.1','Ej. 40'],
     ['concDesp','Desperdicio de concreto (%)','0.1','Ej. 8']]],
@@ -36,8 +38,8 @@ function calcVigueta(v,peralte){
     ?num(v.bolsasM3)*num(v.cementoBolsa)+num(v.arenaM3)*num(v.arenaPrecio)+num(v.piedrinM3)*num(v.piedrinPrecio)+num(v.aguaM3)
     :num(v.concM3);
   const m3Ml=num(v.base)*num(v.alto)/10000;
-  // Mezcla por bolsas de cemento y carretadas de arena; los modos por m³ quedan para costos guardados antes.
-  const costoMezcla=num(v.mezBolsas)*num(v.cementoBolsa)+num(v.arenaCarr)*num(v.arenaCarrPrecio)+num(v.mezAgua);
+  // Mezcla por bolsas de cemento y carretadas de arena y piedrín; los modos por m³ quedan para costos guardados antes.
+  const costoMezcla=num(v.mezBolsas)*num(v.cementoBolsa)+num(v.arenaCarr)*num(v.arenaCarrPrecio)+num(v.piedrinCarr)*num(v.piedrinCarrPrecio)+num(v.mezAgua);
   const concBase=v.concModo==='bolsas'?(num(v.mezRinde)>0?costoMezcla/num(v.mezRinde):0):m3Concreto*m3Ml;
   const porVarilla=num(v.islLargo)>0?Math.floor(num(v.varillaLargo)*100/num(v.islLargo)):0;
   const costoIsl=v.islModo==='varilla'?(porVarilla>0?num(v.varillaPrecio)/porVarilla:0):num(v.islPrecio);
