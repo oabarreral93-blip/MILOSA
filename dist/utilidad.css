@@ -77,3 +77,41 @@
 #hoja-control .marca-documento{width:36mm}#hoja-control .control-firmas{margin-top:14px}#hoja-control .control-aviso{margin:3px 0}
 .util-filtro-cliente{display:flex;align-items:center;gap:10px;max-width:420px;margin:0 0 6px}.util-filtro-cliente select{flex:1}
 .util-filtro-cliente input{flex:1}#utilidad .tabla-reporte td:last-child{white-space:nowrap}
+/* Tablero ¿A dónde se va cada quetzal? */
+.q-dash{--q-material:#257de0;--q-vigueta:#f47230;--q-flete:#00b894;--q-fiscal:#f2a600;--q-fijos:#ee7fac;--q-utilidad:#008a17;--q-neg:#b80f18;--q-texto2:#6b6264}
+.q-material{background:var(--q-material)}.q-vigueta{background:var(--q-vigueta)}.q-flete{background:var(--q-flete)}.q-fiscal{background:var(--q-fiscal)}.q-fijos{background:var(--q-fijos)}.q-utilidad{background:var(--q-utilidad)}
+.q-hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px 32px;margin:4px 0 18px}
+.q-hero small{display:block;color:var(--q-texto2);font-size:14px}
+.q-hero>div>strong{font-size:clamp(28px,4vw,40px);line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.q-pos{color:var(--q-utilidad)}.q-neg{color:var(--q-neg)}
+.q-cifras{display:flex;gap:28px;margin:0;flex-wrap:wrap}
+.q-cifras dt{font-size:12px;color:var(--q-texto2);text-transform:uppercase;letter-spacing:.04em}
+.q-cifras dd{margin:2px 0 0;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.q-pista{position:relative;padding-top:4px}
+.q-barra{display:flex;gap:2px;height:36px;width:100%}
+.q-seg{position:relative;min-width:3px;display:flex;align-items:center;justify-content:center;cursor:default;transition:filter .15s}
+.q-seg:first-child{border-radius:4px 0 0 4px}.q-seg:last-child{border-radius:0 4px 4px 0}
+.q-seg:hover,.q-seg:focus-visible{filter:brightness(1.08);outline:2px solid #231f20;outline-offset:1px;z-index:1}
+.q-seg span{font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35);white-space:nowrap}
+.q-tip{position:absolute;bottom:calc(100% + 6px);transform:translateX(-50%);background:#231f20;color:#fff;padding:8px 12px;border-radius:8px;font-size:13px;display:grid;gap:2px;white-space:nowrap;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:2}
+.q-tip[hidden]{display:none}
+.q-venta{position:absolute;top:20px;bottom:-4px;border-left:2px dashed var(--q-neg)}
+.q-venta span{position:absolute;bottom:100%;left:0;transform:translateX(-50%);font-size:12px;color:var(--q-neg);font-weight:700;white-space:nowrap;margin-bottom:2px;background:#fff;padding:0 4px}
+.q-pista.q-con-venta{padding-top:24px}
+.q-leyenda{list-style:none;padding:0;margin:14px 0 0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--q-texto2)}
+.q-leyenda b{color:#231f20;font-variant-numeric:tabular-nums}
+.q-punto{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;flex:none}
+.q-alerta{margin:22px 0 0;padding:10px 14px;border-radius:8px;background:#fdecea;color:#8a0c12;font-size:14px}
+.q-grupos{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:22px}
+.q-grupo{border:1px solid #e7e1df;border-radius:12px;padding:14px 16px;background:#fff}
+.q-cab{display:flex;gap:2px;align-items:flex-start}
+.q-cab .q-punto{margin-top:5px}
+.q-grupo h3{margin:0;font-size:15px}.q-cab small{color:var(--q-texto2);font-size:12px}
+.q-monto{color:#231f20;display:flex;align-items:baseline;gap:8px;margin:10px 0 8px;flex-wrap:wrap}
+.q-monto strong{font-size:22px;font-variant-numeric:tabular-nums}.q-monto span{font-size:13px;color:var(--q-texto2)}
+.q-grupo ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.q-grupo li{display:grid;grid-template-columns:1fr auto;gap:3px 8px;font-size:13px}
+.q-grupo li b{font-variant-numeric:tabular-nums;font-weight:600}
+.q-mini{grid-column:1/-1;height:4px;background:#f1ecea;border-radius:2px}.q-mini i{display:block;height:100%;border-radius:2px}
+@media print{.q-tip{display:none}.q-grupo{break-inside:avoid}.q-dash *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.q-flete span,.q-fiscal span,.q-fijos span{color:#231f20;text-shadow:none}.q-grupo h3{color:#231f20}
