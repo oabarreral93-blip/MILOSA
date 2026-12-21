@@ -28,7 +28,7 @@ function mostrarNota(envio) {
   agregar('p', 'Superficie: ' + envio.metros + ' m² · Peralte: ' + envio.peralte + ' cm');
   const tabla = agregar('table', '');
   const cabecera = tabla.createTHead().insertRow();
-  for (const titulo of ['Material', 'Medida', 'Piezas']) agregar('th', titulo, cabecera).scope = 'col';
+  for (const titulo of ['Material', 'Medida', 'Unidades']) agregar('th', titulo, cabecera).scope = 'col';
   const cuerpo = tabla.createTBody();
   const fila = (nombre, medida, piezas) => {
     const linea = cuerpo.insertRow();
@@ -36,7 +36,7 @@ function mostrarNota(envio) {
   };
   for (const vigueta of envio.viguetas || []) fila('Vigueta', vigueta.longitud + ' m', vigueta.cantidad);
   for (const [campo, nombre] of [
-    ['bovedillas', 'Bovedilla'], ['mallas', 'Electromalla'], ['rigidizante', 'Varilla para rigidizante'],
+    ['bovedillas', 'Bovedilla'], ['mallas', 'Electromalla 10/10'], ['rigidizante', 'Varilla para rigidizante'],
     ['islabon', 'Varilla para Islabon'], ['baston', 'Varilla para Bastón']
   ]) {
     if (Number(envio[campo]) > 0) fila(nombre, '—', campo === 'mallas' ? mostrarMallas(envio[campo]) : envio[campo]);
