@@ -14,7 +14,7 @@ const REGIMENES={
   simplificado:'Régimen general · ISR opcional simplificado (IVA 12 % + 5 %)',
   utilidades:'Régimen general · ISR sobre utilidades (IVA 12 % + 25 %)'
 };
-const BASE_COSTOS={costo:{},precio:{},merma:3,manoObraMl:0,fleteViaje:0,descargaViaje:0,fleteKm:0,capacidadViaje:0,comisionVendedor:0,comisionTarjeta:0,comisionCuotas:0,regimen:'ninguno',margenMeta:20,fijos:[]};
+const BASE_COSTOS={costo:{},precio:{},merma:3,manoObraMl:0,fleteViaje:0,descargaViaje:0,fleteKm:0,capacidadViaje:0,comisionVendedor:0,comisionTarjeta:0,comisionCuotas:0,regimen:'ninguno',margenMeta:20,diasTrabajo:24,fijos:[]};
 const FOLIO_COSTOS='CONFIG-COSTOS';
 const mlPorM2Defecto=1.43; // viguetas a 70 cm entre ejes
 const q=n=>moneda.format(Math.round((Number(n)||0)*100)/100);
@@ -53,7 +53,7 @@ function fijosEnRango(desde,hasta){
     const ini=i===0?desde:(x.desde>desde?x.desde:desde);
     const fin=h[i+1]?new Date(Date.parse(h[i+1].desde)-dia).toISOString().slice(0,10):hasta;
     const f=fin<hasta?fin:hasta;
-    if(f>=ini)total+=fijosMensuales(completar(x.costos))*mesesEntre(ini,f);
+    if(f>=ini)total+=fijoDiario(completar(x.costos))*diasTrabajados(ini,f,completar(x.costos));
   });
   return total;
 }
@@ -67,6 +67,19 @@ function partesVigueta(c,peralte){
 }
 const costoUnitario=(c,k,peralte)=>k==='vigueta'?(p=>p.joist+p.concreto+p.islabones)(partesVigueta(c,peralte)):num(c.costo[k]);
 const fijosMensuales=c=>c.fijos.reduce((s,f)=>s+num(f.monto),0);
+// Los gastos fijos se cargan por día trabajado: mensual ÷ días de trabajo al mes (24 por defecto).
+const diasMes=c=>num(c.diasTrabajo)>0?num(c.diasTrabajo):24;
+const fijoDiario=c=>fijosMensuales(c)/diasMes(c);
+// Días trabajados del rango: lunes a sábado, sin pasar de los días de trabajo de cada mes.
+function diasTrabajados(desde,hasta,c){
+  if(!desde||!hasta||hasta<desde)return 0;
+  const tope=diasMes(c),porMes={};
+  for(let d=new Date(desde+'T00:00:00Z'),fin=Date.parse(hasta+'T00:00:00Z');d<=fin;d.setUTCDate(d.getUTCDate()+1)){
+    if(d.getUTCDay()===0)continue;
+    const m=d.toISOString().slice(0,7);porMes[m]=(porMes[m]||0)+1;
+  }
+  return Object.values(porMes).reduce((s,n)=>s+Math.min(n,tope),0);
+}
 const esGeneral=c=>c.regimen==='simplificado'||c.regimen==='utilidades';
 
 function mlVigueta(r){return (r.viguetas||[]).reduce((s,v)=>s+num(v.longitud)*num(v.cantidad),0)}
@@ -148,7 +161,7 @@ function resumenUtilidad(rango){
   let [desde,hasta]=rango||rangoPeriodo();
   const filas=ventasDelPeriodo(desde,hasta).map(r=>analizarVenta(r,costosEn(fechaCostos(r)))).sort((a,b)=>b.fecha.localeCompare(a.fecha));
   if(!desde&&filas.length)desde=filas.reduce((m,f)=>f.fecha&&f.fecha<m?f.fecha:m,filas[0].fecha||hoyCal());
-  const meses=mesesEntre(desde,hasta||hoyCal());
+  const meses=mesesEntre(desde,hasta||hoyCal()),dias=diasTrabajados(desde,hasta||hoyCal(),c);
   const t={venta:0,ingreso:0,iva:0,costoMaterial:0,armadura:0,concreto:0,islabones:0,manoObra:0,flete:0,comisiones:0,impuestoVenta:0,otros:0,contribucion:0,metros:0,viajes:0,estimados:0};
   const material=Object.fromEntries(PRODUCTOS.map(([k])=>[k,0]));
   const materialSuelto=Object.fromEntries(PRODUCTOS.map(([k])=>[k,0]));
@@ -168,7 +181,7 @@ function resumenUtilidad(rango){
     const base=t.metros>0&&!f.suelta?f.metros/t.metros:(!t.metros&&t.ingreso?f.ingreso/t.ingreso:0);
     f.fijos=fijos*base;f.neta=f.contribucion-f.fijos;
   }
-  return {c,desde,hasta,meses,filas,t,material,materialSuelto,piezas,fijos,isr,neta,antesISR};
+  return {c,desde,hasta,meses,dias,filas,t,material,materialSuelto,piezas,fijos,isr,neta,antesISR};
 }
 
 // ---------- Dibujo ----------
@@ -177,10 +190,10 @@ function tile(etiqueta,valor,detalle,clase=''){return el('div',{className:'util-
 
 function dibujarUtilidad(){
   const raiz=by('util-cuerpo');if(!raiz)return;
-  const {c,desde,hasta,meses,filas,t,material,materialSuelto,piezas,fijos,isr,neta,antesISR}=resumenUtilidad();
+  const {c,desde,hasta,meses,dias,filas,t,material,materialSuelto,piezas,fijos,isr,neta,antesISR}=resumenUtilidad();
   const sinCostos=!configCostos||PRODUCTOS.every(([k])=>!costoUnitario(c,k));
   by('util-aviso').hidden=!sinCostos;
-  by('util-periodo-texto').textContent=(desde?desde.split('-').reverse().join('/'):'inicio')+' a '+((hasta||hoyCal()).split('-').reverse().join('/'))+' · '+numero.format(Math.round(meses*10)/10)+' meses de gastos fijos';
+  by('util-periodo-texto').textContent=(desde?desde.split('-').reverse().join('/'):'inicio')+' a '+((hasta||hoyCal()).split('-').reverse().join('/'))+' · '+dias+' días trabajados × '+q(fijoDiario(c))+' de gastos fijos por día = '+q(fijos);
   raiz.replaceChildren();
   if(!filas.length){raiz.append(el('section',{},el('p',{textContent:'No hay ventas en este período. Cambia el período o registra una venta de material suelto.'})));return}
 
@@ -389,22 +402,23 @@ function abrirConfigCostos(){
     if(k==='vigueta'){prod.append(el('p',{className:'hint wide',textContent:'Vigueta: su costo se calcula abajo con la armadura, el concreto y la mano de obra.'}),campoNum('precio.'+k,nombre+' · precio de venta suelta (Q)',c.precio[k]));continue}
     prod.append(campoNum('costo.'+k,nombre+' · costo por '+unidad+' (Q)',c.costo[k]),campoNum('precio.'+k,nombre+' · precio de venta suelta (Q)',c.precio[k]));
   }
-  for(const k of ['merma','fleteViaje','descargaViaje','fleteKm','capacidadViaje','comisionVendedor','comisionTarjeta','comisionCuotas','margenMeta'])f.elements[k].value=c[k]??'';
+  for(const k of ['diasTrabajo','merma','fleteViaje','descargaViaje','fleteKm','capacidadViaje','comisionVendedor','comisionTarjeta','comisionCuotas','margenMeta'])f.elements[k].value=c[k]??'';
   f.elements.regimen.value=c.regimen;
   const cv=p=>(x=>x.joist+x.concreto+x.islabones+x.manoObra)(partesVigueta(c,p));
   by('costo-vigueta-ml').textContent=c.vig?'Costo actual por metro lineal: '+q(cv('15'))+' en peralte 15 y '+q(cv('10'))+' en peralte 10 (armadura, concreto, islabones, mano de obra y desperdicio).':'Aún no has calculado el costo de la vigueta.';
   by('abrir-calc-vigueta').onclick=()=>{d.close();limpiarEditor();view('costo-vigueta')};
   const fijos=by('costos-fijos');fijos.replaceChildren();
   const fila=(x={})=>{const div=el('div',{className:'util-fijo'},el('input',{className:'concepto',placeholder:'Concepto (renta, planilla, luz…)',value:x.concepto||''}),el('input',{className:'monto',type:'number',step:'0.01',min:'0',placeholder:'Q al mes',value:x.monto??''}),el('button',{type:'button',textContent:'Quitar',onclick:()=>{div.remove();totalFijos()}}));div.querySelector('.monto').oninput=totalFijos;fijos.append(div)};
-  const totalFijos=()=>by('costos-fijos-total').textContent='Total mensual: '+q([...fijos.querySelectorAll('.monto')].reduce((s,i)=>s+num(i.value),0));
+  const totalFijos=()=>by('costos-fijos-total').textContent='Total mensual: '+(t=>q(t)+' · por día trabajado: '+q(t/(num(f.elements.diasTrabajo.value)||24)))([...fijos.querySelectorAll('.monto')].reduce((s,i)=>s+num(i.value),0));
   (c.fijos.length?c.fijos:[{concepto:'Renta de planta'},{concepto:'Planilla fija (administración, guardianía)'},{concepto:'Luz y agua'},{concepto:'Mantenimiento de maquinaria y moldes'},{concepto:'Contador y trámites'},{concepto:'Teléfono, internet y publicidad'},{concepto:'Depreciación de camión y equipo'}]).forEach(fila);
+  f.elements.diasTrabajo.oninput=()=>totalFijos();
   by('otro-fijo').onclick=()=>fila();
   totalFijos();by('error-costos').textContent='';
   f.onsubmit=async e=>{
     e.preventDefault();
     const n={...costos(),costo:{},precio:{}};
     for(const [k] of PRODUCTOS){if(f.elements['costo.'+k])n.costo[k]=num(f.elements['costo.'+k].value);n.precio[k]=num(f.elements['precio.'+k].value)}
-    for(const k of ['merma','fleteViaje','descargaViaje','fleteKm','capacidadViaje','comisionVendedor','comisionTarjeta','comisionCuotas','margenMeta'])n[k]=num(f.elements[k].value);
+    for(const k of ['diasTrabajo','merma','fleteViaje','descargaViaje','fleteKm','capacidadViaje','comisionVendedor','comisionTarjeta','comisionCuotas','margenMeta'])n[k]=num(f.elements[k].value);
     n.regimen=f.elements.regimen.value;
     n.fijos=[...fijos.children].map(div=>({concepto:div.querySelector('.concepto').value.trim(),monto:num(div.querySelector('.monto').value)})).filter(x=>x.concepto||x.monto);
     try{await guardarConfig(n,f.elements.retroactivo.checked);f.elements.retroactivo.checked=false;d.close();dibujarUtilidad();by('notice').textContent='Costos guardados.'}
