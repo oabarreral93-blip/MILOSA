@@ -20,7 +20,7 @@ const mlPorM2Defecto=1.43; // viguetas a 70 cm entre ejes
 const q=n=>moneda.format(Math.round((Number(n)||0)*100)/100);
 const pct=n=>Number.isFinite(n)?numero.format(Math.round(n*10)/10)+' %':'—';
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0};
-let clienteUtil='',periodoUtil='mes',refrescoUtil=null;
+let busquedaUtil='',periodoUtil='mes',refrescoUtil=null;
 
 function completar(x){
   const c={...BASE_COSTOS,...(x||{})};
@@ -36,6 +36,8 @@ function historialCostos(){
   const h=configCostos?.costos?.historial;
   return Array.isArray(h)&&h.length?h:[{desde:'0000-01-01',costos:configCostos?.costos||{}}];
 }
+// Fecha cuyos costos usa una venta: la suya, o la del día en que se ajustó a costos nuevos.
+const fechaCostos=r=>r.ajusteCostos||fechaVenta(r);
 function costosEn(fecha){
   const h=historialCostos();
   let v=h[0];
@@ -141,10 +143,10 @@ function ventasDelPeriodo(desde,hasta){
     .filter(r=>{const f=fechaVenta(r);return (!desde||f>=desde)&&(!hasta||(f&&f<=hasta))});
 }
 
-function resumenUtilidad(){
+function resumenUtilidad(rango){
   const c=costos();
-  let [desde,hasta]=rangoPeriodo();
-  const filas=ventasDelPeriodo(desde,hasta).map(r=>analizarVenta(r,costosEn(fechaVenta(r)))).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  let [desde,hasta]=rango||rangoPeriodo();
+  const filas=ventasDelPeriodo(desde,hasta).map(r=>analizarVenta(r,costosEn(fechaCostos(r)))).sort((a,b)=>b.fecha.localeCompare(a.fecha));
   if(!desde&&filas.length)desde=filas.reduce((m,f)=>f.fecha&&f.fecha<m?f.fecha:m,filas[0].fecha||hoyCal());
   const meses=mesesEntre(desde,hasta||hoyCal());
   const t={venta:0,ingreso:0,iva:0,costoMaterial:0,armadura:0,concreto:0,islabones:0,manoObra:0,flete:0,comisiones:0,impuestoVenta:0,otros:0,contribucion:0,metros:0,viajes:0,estimados:0};
@@ -263,41 +265,73 @@ function dibujarUtilidad(){
   if(c.regimen==='ninguno')alertas.push('No se están calculando impuestos. Elige tu régimen en «Costos y gastos».');
   if(alertas.length)raiz.append(el('section',{className:'util-alertas'},el('h2',{textContent:'Puntos de atención'}),el('ul',{},...alertas.map(a=>el('li',{textContent:a})))));
 
-  // Detalle por venta
+  // Detalle por venta, con buscador por cliente o teléfono.
+  const buscador=el('input',{type:'search',id:'util-buscar',placeholder:'Nombre del cliente o número de teléfono',value:busquedaUtil,autocomplete:'off'});
+  const caja=el('div',{id:'util-ventas'});
+  buscador.oninput=()=>{busquedaUtil=buscador.value;pintarVentas(caja,filas,c,isr)};
+  const etiqueta=el('label',{className:'util-filtro-cliente'},'Buscar');etiqueta.append(buscador);
+  raiz.append(el('section',{},el('h2',{textContent:'Utilidad por venta'}),etiqueta,
+    el('p',{className:'hint',textContent:'Al buscar se muestran todas las ventas de ese cliente, de cualquier fecha. Pulsa «Reporte» en una venta para imprimir su costo real en media carta.'}),caja));
+  pintarVentas(caja,filas,c,isr);
+  ultimoResumen={filas,t,neta};
+}
+let ultimoResumen=null;
+const sinAcentos=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function coincide(r,texto){
+  const t=sinAcentos(texto).trim(),dig=texto.replace(/\D/g,'');
+  if(!t)return true;
+  if(sinAcentos(r.cliente).includes(t))return true;
+  return dig.length>=3&&String(r.telefono||'').replace(/\D/g,'').includes(dig);
+}
+function pintarVentas(caja,filasPeriodo,c,isr){
+  const buscando=busquedaUtil.trim();
+  const vista=buscando?resumenUtilidad(['','']).filas.filter(f=>coincide(f.r,buscando)):filasPeriodo;
+  const sum=k=>vista.reduce((s,f)=>s+(f[k]||0),0);
+  const hoy=hoyCal(),fmt=d=>d.split('-').reverse().join('/');
   const tabla=el('table',{});
   const cab=tabla.createTHead().insertRow();
   for(const h of ['Folio','Fecha','Cliente','m²','Venta','Material y vigueta','Flete','Comisiones e imp.','Otros','Utilidad antes de fijos','Margen','Utilidad neta','']){cab.append(el('th',{textContent:h}))}
   const cuerpo=tabla.createTBody();
-  // Filtro por cliente: muestra solo sus ventas para sacar el reporte individual de cada una.
-  const nombre=f=>(f.r.cliente||'Sin nombre').trim();
-  const clientes=[...new Set(filas.map(nombre))].sort((a,b)=>a.localeCompare(b,'es'));
-  if(clienteUtil&&!clientes.includes(clienteUtil))clienteUtil='';
-  const selCliente=el('select',{id:'util-cliente'},new Option('Todos los clientes',''),...clientes.map(n=>new Option(n,n)));
-  selCliente.value=clienteUtil;
-  selCliente.onchange=()=>{clienteUtil=selCliente.value;dibujarUtilidad()};
-  const vista=clienteUtil?filas.filter(f=>nombre(f)===clienteUtil):filas;
-  const sum=k=>vista.reduce((s,f)=>s+(f[k]||0),0);
   for(const f of vista){
     const tr=cuerpo.insertRow();
     const semaforo=f.contribucion<0?'util-mal':f.margen<num(c.margenMeta)?'util-ojo':'util-bien';
-    const vals=[f.r.folio,f.fecha.split('-').reverse().join('/'),(f.suelta?'Material suelto · ':'')+(f.r.cliente||''),f.suelta?'—':numero.format(f.metros),q(f.venta),q(f.costoMaterial+f.armadura+f.concreto+f.islabones+f.manoObra),q(f.flete)+(f.fleteEstimado?' est.':''),q(f.comisiones+f.impuestoVenta),q(f.otros),q(f.contribucion),pct(f.margen),q(f.neta)];
+    const vals=[f.r.folio+(f.r.ajusteCostos?' · costos al '+fmt(f.r.ajusteCostos):''),fmt(f.fecha),(f.suelta?'Material suelto · ':'')+(f.r.cliente||'')+(f.r.telefono?' · '+f.r.telefono:''),f.suelta?'—':numero.format(f.metros),q(f.venta),q(f.costoMaterial+f.armadura+f.concreto+f.islabones+f.manoObra),q(f.flete)+(f.fleteEstimado?' est.':''),q(f.comisiones+f.impuestoVenta),q(f.otros),q(f.contribucion),pct(f.margen),q(f.neta)];
     vals.forEach((v,i)=>{const td=tr.insertCell();td.textContent=v;if(i===10)td.className=semaforo});
     const b=el('button',{type:'button',textContent:f.suelta?'Editar':'Costos reales'});
     b.onclick=()=>f.suelta?abrirVentaSuelta(f.r):abrirCostosVenta(f.r);
     const rep=el('button',{type:'button',textContent:'Reporte',title:'Reporte de costo real de esta venta (media carta)'});
     rep.onclick=()=>reporteVenta(f);
-    tr.insertCell().append(b,' ',rep);
+    const aj=el('button',{type:'button',textContent:f.r.ajusteCostos?'Costo original':'Costos nuevos',title:f.r.ajusteCostos?'Volver a los costos de la fecha de la venta':'Recalcular esta venta con los costos de hoy'});
+    aj.onclick=()=>ajustarCostos([f.r],!f.r.ajusteCostos);
+    tr.insertCell().append(b,' ',rep,' ',aj);
   }
   const foot=tabla.createTFoot().insertRow();
-  [clienteUtil?'Total del cliente':'Total','','',numero.format(sum('metros')),q(sum('venta')),q(sum('costoMaterial')+sum('armadura')+sum('concreto')+sum('islabones')+sum('manoObra')),q(sum('flete')),q(sum('comisiones')+sum('impuestoVenta')),q(sum('otros')),q(sum('contribucion')),pct(sum('ingreso')?sum('contribucion')/sum('ingreso')*100:NaN),q(sum('neta')),''].forEach(v=>foot.insertCell().textContent=v);
-  const filtro=el('label',{className:'util-filtro-cliente'},'Cliente');filtro.append(selCliente);
-  raiz.append(el('section',{},el('h2',{textContent:'Utilidad por venta'}),filtro,
-    el('p',{className:'hint',textContent:'Elige un cliente y pulsa «Reporte» en la venta para imprimir su costo real en media carta.'}),
-    el('p',{className:'hint',textContent:'«est.» indica flete estimado con tus tarifas. La utilidad neta reparte los gastos fijos según los m² de cada losa'+(isr?' y no incluye el ISR sobre utilidades ('+q(isr)+'), que se calcula sobre el total':'')+'.'}),
-    el('div',{className:'tabla-reporte'},tabla)));
-  ultimoResumen={filas,t,neta};
+  [buscando?'Total encontrado':'Total','','',numero.format(sum('metros')),q(sum('venta')),q(sum('costoMaterial')+sum('armadura')+sum('concreto')+sum('islabones')+sum('manoObra')),q(sum('flete')),q(sum('comisiones')+sum('impuestoVenta')),q(sum('otros')),q(sum('contribucion')),pct(sum('ingreso')?sum('contribucion')/sum('ingreso')*100:NaN),q(sum('neta')),''].forEach(v=>foot.insertCell().textContent=v);
+  const pendientes=vista.filter(f=>f.r.ajusteCostos!==hoy).map(f=>f.r);
+  const todas=el('button',{type:'button',textContent:'Ajustar '+(buscando?'estas':'las')+' '+pendientes.length+' ventas a los costos nuevos',disabled:!pendientes.length});
+  todas.onclick=()=>{if(confirm('¿Recalcular '+pendientes.length+' venta(s) con los costos vigentes hoy? Su utilidad cambiará. Puedes regresar cada una con «Costo original».'))ajustarCostos(pendientes,true)};
+  caja.replaceChildren(...[
+    vista.length?el('div',{className:'tabla-reporte'},tabla):el('p',{textContent:buscando?'Ningún cliente coincide con «'+buscando+'».':'No hay ventas en este período.'}),
+    pendientes.length?el('div',{className:'acciones'},todas):null,
+    el('p',{className:'hint',textContent:'«est.» indica flete estimado con tus tarifas. «Costos nuevos» recalcula la venta con los costos de hoy; «Costo original» la regresa a los de su fecha. La utilidad neta reparte los gastos fijos según los m² de cada losa'+(isr?' y no incluye el ISR sobre utilidades ('+q(isr)+')':'')+'.'}),
+    el('p',{id:'util-ajuste',role:'status',className:'notice'})].filter(Boolean));
 }
-let ultimoResumen=null;
+async function ajustarCostos(ventas,aplicar){
+  const hoy=hoyCal(),estado=by('util-ajuste');
+  let hechas=0;
+  document.querySelector('main').inert=true;
+  try{
+    for(const r of ventas){
+      const nuevo={...r};
+      if(aplicar)nuevo.ajusteCostos=hoy;else delete nuevo.ajusteCostos;
+      Object.assign(r,await guardarRemoto(nuevo,r));
+      if(!aplicar)delete r.ajusteCostos;
+      hechas++;if(estado)estado.textContent='Guardando '+hechas+' de '+ventas.length+'…';
+    }
+    by('notice').textContent=aplicar?hechas+' venta(s) ajustadas a los costos nuevos.':'La venta regresó a su costo original.';
+  }catch(error){by('notice').textContent='Se guardaron '+hechas+' de '+ventas.length+'. '+error.message}
+  finally{document.querySelector('main').inert=false;dibujarUtilidad()}
+}
 
 // ---------- Simulador ----------
 function simularPrecio(){
@@ -381,8 +415,8 @@ function abrirConfigCostos(){
 
 function abrirCostosVenta(r){
   const d=by('dlg-venta'),f=by('form-venta'),x=r.costos||{},c=costos();
-  const a=analizarVenta(r,costosEn(fechaVenta(r)));
-  by('venta-resumen').textContent=r.folio+' · '+r.cliente+' · '+numero.format(num(r.metros))+' m² · venta '+q(a.venta)+' · flete estimado '+q(analizarVenta({...r,costos:{viajes:x.viajes,km:x.km}},costosEn(fechaVenta(r))).flete);
+  const a=analizarVenta(r,costosEn(fechaCostos(r)));
+  by('venta-resumen').textContent=r.folio+' · '+r.cliente+' · '+numero.format(num(r.metros))+' m² · venta '+q(a.venta)+' · flete estimado '+q(analizarVenta({...r,costos:{viajes:x.viajes,km:x.km}},costosEn(fechaCostos(r))).flete);
   for(const k of ['viajes','km','fleteReal','reposicion','otrosGastos'])f.elements[k].value=x[k]??'';
   f.elements.detalle.value=x.detalle||'';
   by('error-venta').textContent='';
