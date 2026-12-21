@@ -172,15 +172,13 @@ function resumenUtilidad(rango){
     for(const k in material){material[k]+=f.material[k];if(f.suelta)materialSuelto[k]+=f.material[k]}
     if(!f.suelta)piezas+=piezasVigueta(f.r);
   }
-  const fijos=fijosEnRango(desde,hasta||hoyCal());
+  // Cada losa carga un día de gastos fijos (mensual ÷ días trabajados), con los costos de su fecha; no se acumulan por los días del período.
+  for(const f of filas)f.fijos=f.suelta?0:fijoDiario(completar(costosEn(fechaCostos(f.r))));
+  const fijos=filas.reduce((s,f)=>s+f.fijos,0);
   const antesISR=t.contribucion-fijos;
   const isr=c.regimen==='utilidades'?Math.max(0,antesISR)*.25:0;
   const neta=antesISR-isr;
-  // Gastos fijos repartidos por m² entre las losas del período (las ventas sueltas, por proporción de venta).
-  for(const f of filas){
-    const base=t.metros>0&&!f.suelta?f.metros/t.metros:(!t.metros&&t.ingreso?f.ingreso/t.ingreso:0);
-    f.fijos=fijos*base;f.neta=f.contribucion-f.fijos;
-  }
+  for(const f of filas)f.neta=f.contribucion-f.fijos;
   return {c,desde,hasta,meses,dias,filas,t,material,materialSuelto,piezas,fijos,isr,neta,antesISR};
 }
 
@@ -193,7 +191,7 @@ function dibujarUtilidad(){
   const {c,desde,hasta,meses,dias,filas,t,material,materialSuelto,piezas,fijos,isr,neta,antesISR}=resumenUtilidad();
   const sinCostos=!configCostos||PRODUCTOS.every(([k])=>!costoUnitario(c,k));
   by('util-aviso').hidden=!sinCostos;
-  by('util-periodo-texto').textContent=(desde?desde.split('-').reverse().join('/'):'inicio')+' a '+((hasta||hoyCal()).split('-').reverse().join('/'))+' · '+dias+' días trabajados × '+q(fijoDiario(c))+' de gastos fijos por día = '+q(fijos);
+  by('util-periodo-texto').textContent=(desde?desde.split('-').reverse().join('/'):'inicio')+' a '+((hasta||hoyCal()).split('-').reverse().join('/'))+' · gastos fijos: '+q(fijoDiario(c))+' por día, un día por cada losa';
   raiz.replaceChildren();
   if(!filas.length){raiz.append(el('section',{},el('p',{textContent:'No hay ventas en este período. Cambia el período o registra una venta de material suelto.'})));return}
 
@@ -223,7 +221,7 @@ function dibujarUtilidad(){
     ['Comisiones (vendedor y tarjeta)',t.comisiones],
     ['Impuestos (ISR / pequeño contribuyente)',t.impuestoVenta+isr],
     ['Otros gastos y reposiciones',t.otros],
-    ['Gastos fijos del período',fijos]
+    ['Gastos fijos (un día por losa)',fijos]
   ];
   if(t.iva)partes.unshift(['IVA que se paga a SAT',t.iva]);
   const quetzal=el('section',{},el('h2',{textContent:'¿A dónde se va cada quetzal vendido?'}));
@@ -326,7 +324,7 @@ function pintarVentas(caja,filasPeriodo,c,isr){
   caja.replaceChildren(...[
     vista.length?el('div',{className:'tabla-reporte'},tabla):el('p',{textContent:buscando?'Ningún cliente coincide con «'+buscando+'».':'No hay ventas en este período.'}),
     pendientes.length?el('div',{className:'acciones'},todas):null,
-    el('p',{className:'hint',textContent:'«est.» indica flete estimado con tus tarifas. «Costos nuevos» recalcula la venta con los costos de hoy; «Costo original» la regresa a los de su fecha. La utilidad neta reparte los gastos fijos según los m² de cada losa'+(isr?' y no incluye el ISR sobre utilidades ('+q(isr)+')':'')+'.'}),
+    el('p',{className:'hint',textContent:'«est.» indica flete estimado con tus tarifas. «Costos nuevos» recalcula la venta con los costos de hoy; «Costo original» la regresa a los de su fecha. La utilidad neta le resta a cada losa un día de gastos fijos ('+q(fijoDiario(c))+')'+(isr?' y no incluye el ISR sobre utilidades ('+q(isr)+')':'')+'.'}),
     el('p',{id:'util-ajuste',role:'status',className:'notice'})].filter(Boolean));
 }
 async function ajustarCostos(ventas,aplicar){
@@ -361,10 +359,8 @@ function simularPrecio(){
   const mo=mlM2*m2*partesVigueta(c,by('sim-peralte').value).manoObra;
   const viajes=num(c.capacidadViaje)>0?Math.ceil(m2/num(c.capacidadViaje)):1;
   const flete=viajes*(num(c.fleteViaje)+num(c.descargaViaje)+2*km*num(c.fleteKm));
-  const mesesHist=(()=>{const fs=hist.map(fechaVenta).filter(Boolean).sort();return fs.length?Math.max(1,mesesEntre(fs[0],hoyCal())):0})();
-  const m2Mes=mesesHist?m2Hist/mesesHist:0;
-  const fijosM2=m2Mes?fijosMensuales(c)/m2Mes:0;
-  const C=costoMat+mo+flete+fijosM2*m2;
+  const fijosLosa=fijoDiario(c);
+  const C=costoMat+mo+flete+fijosLosa;
   const f=esGeneral(c)?1.12:1;
   const tarjeta=by('sim-tarjeta').checked?num(c.comisionTarjeta)/100:0;
   const com=num(c.comisionVendedor)/100+tarjeta;
@@ -374,10 +370,10 @@ function simularPrecio(){
   const minimo=precio(0),sugerido=precio(factorMeta);
   salida.replaceChildren(
     el('div',{className:'util-kpis'},
-      tile('Costo total estimado',q(C),'Material y vigueta '+q(costoMat)+' · mano de obra '+q(mo)+' · flete '+q(flete)+' ('+viajes+' viaje'+(viajes>1?'s':'')+') · fijos '+q(fijosM2*m2)),
+      tile('Costo total estimado',q(C),'Material y vigueta '+q(costoMat)+' · mano de obra '+q(mo)+' · flete '+q(flete)+' ('+viajes+' viaje'+(viajes>1?'s':'')+') · fijos del día '+q(fijosLosa)),
       tile('Precio mínimo (sin ganar)',Number.isFinite(minimo)?q(minimo/m2)+' /m²':'—','Total '+q(minimo),'util-ojo'),
       tile('Precio sugerido',Number.isFinite(sugerido)?q(sugerido/m2)+' /m²':'—','Total '+q(sugerido)+' para ganar '+pct(meta*100),'util-bien')),
-    el('p',{className:'hint',textContent:'Usa '+numero.format(Math.round(mlM2*100)/100)+' m lineales de vigueta por m²'+(m2Hist?' (promedio de tus envíos)':' (viguetas a 70 cm)')+(m2Mes?' y reparte los gastos fijos entre '+numero.format(Math.round(m2Mes))+' m² vendidos al mes en promedio':'')+'.'}));
+    el('p',{className:'hint',textContent:'Usa '+numero.format(Math.round(mlM2*100)/100)+' m lineales de vigueta por m²'+(m2Hist?' (promedio de tus envíos)':' (viguetas a 70 cm)')+' y suma un día de gastos fijos ('+q(fijoDiario(c))+').'}));
 }
 
 // ---------- Diálogos ----------
