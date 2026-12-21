@@ -97,7 +97,8 @@ function analizarVenta(r,c){
     :(r.totalAcordado!==''&&r.totalAcordado!=null?num(r.totalAcordado):num(r.metros)*num(r.precioMetro));
   const ingreso=esGeneral(c)?venta/1.12:venta;
   const merma=1+num(c.merma)/100;
-  const costoMaterial=PRODUCTOS.reduce((s,[k])=>k==='vigueta'?s:s+material[k]*num(c.costo[k]),0)*merma;
+  const costoProducto=Object.fromEntries(PRODUCTOS.filter(([k])=>k!=='vigueta').map(([k])=>[k,material[k]*num(c.costo[k])*merma]));
+  const costoMaterial=Object.values(costoProducto).reduce((s,v)=>s+v,0);
   const pv=partesVigueta(c,suelta?'15':r.peralte);
   const mv=pv.conDesperdicio?1:merma; // la calculadora de vigueta ya incluye su desperdicio
   const armadura=material.vigueta*pv.joist*mv,concreto=material.vigueta*pv.concreto*mv,islabones=material.vigueta*pv.islabones*mv;
@@ -115,7 +116,7 @@ function analizarVenta(r,c){
   const impuestoVenta=c.regimen==='pequeno'?venta*.05:c.regimen==='simplificado'?ingreso*.05:0;
   const otros=num(x.otrosGastos)+num(x.reposicion)+(suelta?num(r.otrosGastos):0);
   const contribucion=ingreso-costoMaterial-armadura-concreto-islabones-manoObra-flete-comisiones-impuestoVenta-otros;
-  return {r,suelta,fecha:fechaVenta(r),venta,ingreso,iva:venta-ingreso,material,costoMaterial,armadura,concreto,islabones,manoObra,flete,fleteEstimado,viajes,
+  return {r,suelta,fecha:fechaVenta(r),venta,ingreso,iva:venta-ingreso,material,costoProducto,costoMaterial,armadura,concreto,islabones,manoObra,flete,fleteEstimado,viajes,
     comisiones,impuestoVenta,otros,contribucion,metros:suelta?0:num(r.metros),
     margen:ingreso?contribucion/ingreso*100:NaN};
 }
