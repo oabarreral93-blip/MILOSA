@@ -85,7 +85,7 @@ function reporteVenta(f){
     ['Otros gastos y reposiciones'+(x.detalle?' · '+x.detalle:''),q(f.otros),pv(f.otros)],
     filaFuerte(['Costo real',q(costoTotal),pv(costoTotal)]),
     filaFuerte(['Utilidad antes de gastos fijos',q(f.contribucion),pv(f.contribucion)]),
-    ['Gastos fijos asignados',q(f.fijos||0),pv(f.fijos||0)]
+    ['Gastos fijos del día (sueldos y fijos)',q(f.fijos||0),pv(f.fijos||0)]
   ];
   const neta=f.neta??f.contribucion;
   const bloques=[
