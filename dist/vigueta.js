@@ -72,7 +72,7 @@ function dibujarVigueta(){
 function llenarVig(v){
   const f=by('form-vig');
   for(const i of f.querySelectorAll('input[type=number]'))i.value=v[i.name]??'';
-  f.elements.concModo.value=v.concModo||'m3';f.elements.islModo.value=v.islModo||'precio';
+  f.elements.concModo.value=v.concModo==='mezcla'?'mezcla':'m3';f.elements.islModo.value=v.islModo||'precio';
 }
 
 function armarVigueta(){
