@@ -25,48 +25,6 @@ function imprimirControl(titulo,subtitulo,bloques){
   window.print();
 }
 
-function reporteCostoReal(){
-  const {c,desde,hasta,filas,t,material,fijos,isr,neta}=resumenUtilidad();
-  if(!filas.length){by('notice').textContent='No hay ventas en este período para el reporte.';return}
-  const periodo=(desde?desde.split('-').reverse().join('/'):'inicio')+' a '+(hasta||hoyCal()).split('-').reverse().join('/');
-  const pv=x=>t.venta?pct(x/t.venta*100):'—';
-  const costoVar=t.ingreso-t.contribucion;
-  const resumen=[
-    filaFuerte(['Venta total',q(t.venta),'100 %']),
-    ...(t.iva?[['IVA (se paga a SAT)',q(t.iva),pv(t.iva)],filaFuerte(['Venta sin IVA',q(t.ingreso),pv(t.ingreso)])]:[]),
-    ['Bovedillas, electromallas y varillas',q(t.costoMaterial),pv(t.costoMaterial)],
-    ['Vigueta · armadura',q(t.armadura),pv(t.armadura)],
-    ['Vigueta · concreto',q(t.concreto),pv(t.concreto)],
-    ['Vigueta · islabones y otros',q(t.islabones),pv(t.islabones)],
-    ['Vigueta · mano de obra',q(t.manoObra),pv(t.manoObra)],
-    ['Flete'+(t.estimados?' ('+t.estimados+' estimados)':''),q(t.flete),pv(t.flete)],
-    ['Comisiones',q(t.comisiones),pv(t.comisiones)],
-    ['Impuesto sobre la venta',q(t.impuestoVenta),pv(t.impuestoVenta)],
-    ['Otros gastos y reposiciones',q(t.otros),pv(t.otros)],
-    filaFuerte(['Costo real de lo vendido',q(costoVar),pv(costoVar)]),
-    filaFuerte(['Utilidad antes de gastos fijos',q(t.contribucion),pv(t.contribucion)]),
-    ['Gastos fijos del período',q(fijos),pv(fijos)],
-    ...(isr?[['ISR sobre utilidades',q(isr),pv(isr)]]:[])
-  ];
-  const mat=[];
-  for(const [k,nombre,unidad] of PRODUCTOS){
-    if(!material[k])continue;
-    const costo=k==='vigueta'?t.armadura+t.concreto+t.islabones+t.manoObra:filas.reduce((s,f)=>s+(f.costoProducto[k]||0),0);
-    const cant=k==='malla'?mostrarMallas(Math.round(material[k]*4)/4):numero.format(Math.round(material[k]*100)/100);
-    mat.push([nombre,cant+' '+unidad,q(costo),material[k]?q(costo/material[k]):'—']);
-  }
-  const ventas=filas.map(f=>[f.r.folio,f.fecha.split('-').reverse().join('/'),(f.r.cliente||'').slice(0,22),q(f.venta),q(f.ingreso-f.contribucion),q(f.neta),pct(f.ingreso?f.neta/f.ingreso*100:NaN)]);
-  imprimirControl('Costo real detallado','Período: '+periodo+' · '+filas.length+' ventas · '+numero.format(t.metros)+' m²',[
-    el('h2',{textContent:'Resumen'}),
-    tablaControl(['Concepto','Monto','% venta'],resumen,[neta>=0?'Utilidad neta real':'Pérdida neta',q(neta),pv(neta)]),
-    el('h2',{textContent:'Material vendido y su costo'}),
-    tablaControl(['Producto','Cantidad','Costo','Costo unitario'],mat),
-    el('p',{className:'control-nota',textContent:'Cada venta se calcula con los costos vigentes en su fecha. La vigueta incluye armadura, concreto, islabones, mano de obra y desperdicio.'}),
-    el('h2',{textContent:'Por venta'}),
-    tablaControl(['Folio','Fecha','Cliente','Venta','Costo','Utilidad neta','Margen'],ventas,['Total','','',q(t.venta),q(costoVar),q(t.contribucion-fijos),pct(t.ingreso?(t.contribucion-fijos)/t.ingreso*100:NaN)],3)
-  ]);
-}
-
 function reporteCostoVigueta(){
   const v=leerVig(),a=calcVigueta(v,'15'),b=calcVigueta(v,'10');
   const filas=a.filas.map((f,i)=>[f[0],q(f[1]+f[2]),q(b.filas[i][1]+b.filas[i][2])]).filter((f,i)=>a.filas[i][1]||b.filas[i][1]);
@@ -87,7 +45,6 @@ function reporteCostoVigueta(){
   ]);
 }
 
-by('util-reporte').onclick=reporteCostoReal;
 
 // Dos pares dato-valor por renglón para que la hoja quepa en una sola media carta.
 function pares(l){const r=[];for(let i=0;i<l.length;i+=2)r.push([...l[i],...(l[i+1]||['',''])]);return r}
