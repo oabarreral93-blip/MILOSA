@@ -183,6 +183,58 @@ function resumenUtilidad(rango){
 }
 
 // ---------- Dibujo ----------
+// Tablero «¿A dónde se va cada quetzal?»: barra de 100 % por grupo de costo y detalle por concepto.
+const GRUPOS_Q=[
+  ['material','Material','Bovedillas, electromallas y varillas',n=>n.startsWith('Bovedillas')],
+  ['vigueta','Fabricación de vigueta','Armadura, concreto, islabones y mano de obra',n=>n.startsWith('Vigueta')],
+  ['flete','Flete','Viajes a la obra',n=>n.startsWith('Flete')],
+  ['fiscal','Impuestos y comisiones','IVA, ISR y comisiones',n=>/^(IVA|Impuestos|Comisiones)/.test(n)],
+  ['fijos','Gastos fijos y otros','Un día de fijos por losa y gastos de la venta',n=>/^(Gastos fijos|Otros)/.test(n)]
+];
+function dashQuetzal(partes,t,neta){
+  const venta=t.venta,porc=m=>venta?m/venta*100:0;
+  const grupos=GRUPOS_Q.map(([k,nombre,desc,es])=>{const items=partes.filter(([n,m])=>es(n)&&m>0.005).sort((a,b)=>b[1]-a[1]);return {k,nombre,desc,items,monto:items.reduce((s,[,m])=>s+m,0)}});
+  const costos=grupos.reduce((s,g)=>s+g.monto,0);
+  const gana=neta>=0;
+  const segs=[...grupos.filter(g=>g.monto>0),...(gana&&neta>0?[{k:'utilidad',nombre:'Utilidad neta',monto:neta,items:[]}]:[])];
+  const escala=Math.max(venta,costos)||1;
+  const tip=el('div',{className:'q-tip',role:'tooltip',hidden:true});
+  const mostrar=(e,g)=>{tip.replaceChildren(el('strong',{textContent:g.nombre}),el('span',{textContent:q(g.monto)+' · '+pct(porc(g.monto))+' de la venta'}),el('span',{textContent:'De cada Q100: '+q(porc(g.monto))}));tip.hidden=false;
+    const caja=barra.getBoundingClientRect(),x=(e.clientX??(e.target.getBoundingClientRect().left+e.target.offsetWidth/2))-caja.left;
+    tip.style.left=Math.max(70,Math.min(caja.width-70,x))+'px'};
+  const barra=el('div',{className:'q-barra'});
+  for(const g of segs){
+    const ancho=g.monto/escala*100;
+    const seg=el('div',{className:'q-seg q-'+g.k,tabIndex:0,'aria-label':g.nombre+': '+q(g.monto)+', '+pct(porc(g.monto))+' de la venta'});
+    seg.style.flexBasis=ancho+'%';
+    if(ancho>=7)seg.append(el('span',{textContent:Math.round(porc(g.monto))+' %'}));
+    seg.onmousemove=e=>mostrar(e,g);seg.onfocus=e=>mostrar(e,g);seg.onmouseleave=seg.onblur=()=>tip.hidden=true;
+    barra.append(seg);
+  }
+  const pista=el('div',{className:'q-pista'},barra,tip);
+  if(!gana&&venta){const m=el('div',{className:'q-venta'},el('span',{textContent:'Lo vendido: '+q(venta)}));m.style.left=venta/escala*100+'%';pista.append(m);pista.classList.add('q-con-venta')}
+  const hero=el('div',{className:'q-hero'},
+    el('div',{},el('small',{textContent:'De cada Q100 vendidos'}),el('strong',{className:gana?'q-pos':'q-neg',textContent:(gana?'te quedan ':'pierdes ')+q(Math.abs(porc(neta)))})),
+    el('dl',{className:'q-cifras'},
+      el('div',{},el('dt',{textContent:'Vendido'}),el('dd',{textContent:q(venta)})),
+      el('div',{},el('dt',{textContent:'Costos y gastos'}),el('dd',{textContent:q(costos)})),
+      el('div',{},el('dt',{textContent:gana?'Utilidad neta':'Pérdida neta'}),el('dd',{className:gana?'q-pos':'q-neg',textContent:q(neta)}))));
+  const tarjetas=el('div',{className:'q-grupos'});
+  for(const g of [...grupos.filter(g=>g.monto>0)].sort((a,b)=>b.monto-a.monto)){
+    const max=g.items[0]?.[1]||1;
+    tarjetas.append(el('article',{className:'q-grupo'},
+      el('div',{className:'q-cab'},el('i',{className:'q-punto q-'+g.k,'aria-hidden':'true'}),el('div',{},el('h3',{textContent:g.nombre}),el('small',{textContent:g.desc}))),
+      el('p',{className:'q-monto'},el('strong',{textContent:q(g.monto)}),el('span',{textContent:pct(porc(g.monto))+' de la venta'})),
+      el('ul',{},...g.items.map(([n,m])=>{const b=el('i',{className:'q-'+g.k});b.style.width=Math.max(2,m/max*100)+'%';
+        return el('li',{title:n+': '+q(m)},el('span',{textContent:(x=>x[0].toUpperCase()+x.slice(1))(n.replace(/^Vigueta · /,''))}),el('b',{textContent:q(m)}),el('div',{className:'q-mini'},b))}))));
+  }
+  const ley=el('ul',{className:'q-leyenda'},...segs.map(g=>el('li',{},el('i',{className:'q-punto q-'+g.k,'aria-hidden':'true'}),g.nombre+' ',el('b',{textContent:pct(porc(g.monto))}))));
+  return el('section',{className:'q-dash'},
+    el('h2',{textContent:'¿A dónde se va cada quetzal vendido?'}),hero,pista,ley,
+    !gana&&venta?el('p',{className:'q-alerta',textContent:'Los costos y gastos pasan lo vendido por '+q(costos-venta)+'. La línea marca hasta dónde alcanzó la venta.'}):null,
+    tarjetas);
+}
+
 function el(tag,props={},...hijos){const e=Object.assign(document.createElement(tag),props);e.append(...hijos.filter(h=>h!=null&&h!==false));return e}
 function tile(etiqueta,valor,detalle,clase=''){return el('div',{className:'util-tile '+clase},el('span',{textContent:etiqueta}),el('strong',{textContent:valor}),detalle?el('small',{textContent:detalle}):null)}
 
@@ -223,18 +275,8 @@ function dibujarUtilidad(){
     ['Otros gastos y reposiciones',t.otros],
     ['Gastos fijos (un día por losa)',fijos]
   ];
-  if(t.iva)partes.unshift(['IVA que se paga a SAT',t.iva]);
-  const quetzal=el('section',{},el('h2',{textContent:'¿A dónde se va cada quetzal vendido?'}));
-  const lista=el('div',{className:'util-barras'});
-  for(const [nombre,monto] of [...partes,[neta>=0?'Utilidad neta':'Pérdida neta',neta]]){
-    const p=t.venta?monto/t.venta*100:0,final=nombre.startsWith('Utilidad')||nombre.startsWith('Pérdida');
-    const barra=el('div',{className:'util-barra'+(final?(neta>=0?' util-barra-final':' util-barra-perdida'):'')});
-    barra.style.width=Math.min(100,Math.abs(p))+'%';
-    lista.append(el('div',{className:'util-fila-barra',title:nombre+': '+q(monto)+' ('+pct(p)+' de la venta)'},
-      el('span',{textContent:nombre}),el('div',{className:'util-pista'},barra),el('strong',{textContent:q(monto)}),el('small',{textContent:pct(p)})));
-  }
-  quetzal.append(el('p',{className:'hint',textContent:'De cada Q100 vendidos te quedan '+q(t.venta?neta/t.venta*100:0)+'.'}),lista);
-  raiz.append(quetzal);
+  partes.unshift(['IVA que se paga a SAT',t.iva]);
+  raiz.append(dashQuetzal(partes,t,neta));
 
   // Material vendido
   const mat=el('section',{},el('h2',{textContent:'Material vendido'}));
