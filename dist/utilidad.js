@@ -1,0 +1,400 @@
+// Análisis · Utilidad real: material vendido, costos, flete, comisiones, impuestos y gastos fijos.
+const PRODUCTOS=[
+  ['bov15','Bovedilla peralte 15','unid.'],
+  ['bov10','Bovedilla peralte 10','unid.'],
+  ['malla','Electromalla','unid.'],
+  ['vigueta','Vigueta','m lineal'],
+  ['varRig','Varilla rigidizante','pza.'],
+  ['varIsl','Varilla Islabon','pza.'],
+  ['varBas','Varilla Bastón','pza.']
+];
+const REGIMENES={
+  ninguno:'No calcular impuestos',
+  pequeno:'Pequeño contribuyente (5 % sobre la venta)',
+  simplificado:'Régimen general · ISR opcional simplificado (IVA 12 % + 5 %)',
+  utilidades:'Régimen general · ISR sobre utilidades (IVA 12 % + 25 %)'
+};
+const BASE_COSTOS={costo:{},precio:{},merma:3,manoObraMl:0,fleteViaje:0,descargaViaje:0,fleteKm:0,capacidadViaje:0,comisionVendedor:0,comisionTarjeta:0,comisionCuotas:0,regimen:'ninguno',margenMeta:20,fijos:[]};
+const FOLIO_COSTOS='CONFIG-COSTOS';
+const mlPorM2Defecto=1.43; // viguetas a 70 cm entre ejes
+const q=n=>moneda.format(Math.round((Number(n)||0)*100)/100);
+const pct=n=>Number.isFinite(n)?numero.format(Math.round(n*10)/10)+' %':'—';
+const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0};
+let periodoUtil='mes',refrescoUtil=null;
+
+function costos(){
+  const c={...BASE_COSTOS,...(configCostos?.costos||{})};
+  c.costo={...c.costo};c.precio={...c.precio};c.fijos=[...(c.fijos||[])];
+  return c;
+}
+const fijosMensuales=c=>c.fijos.reduce((s,f)=>s+num(f.monto),0);
+const esGeneral=c=>c.regimen==='simplificado'||c.regimen==='utilidades';
+
+function mlVigueta(r){return (r.viguetas||[]).reduce((s,v)=>s+num(v.longitud)*num(v.cantidad),0)}
+function piezasVigueta(r){return (r.viguetas||[]).reduce((s,v)=>s+num(v.cantidad),0)}
+function fechaVenta(r){return r.fechaCierre||r.fecha||r.fechaEntrega||''}
+
+// Cantidades de material de cualquier venta, en las claves de PRODUCTOS.
+function materialDe(r){
+  const m=Object.fromEntries(PRODUCTOS.map(([k])=>[k,0]));
+  if(r.etapa==='venta-material'){
+    for(const l of r.lineas||[])if(l.producto in m)m[l.producto]+=num(l.cantidad);
+    return m;
+  }
+  m[String(r.peralte)==='10'?'bov10':'bov15']=num(r.bovedillas);
+  m.malla=num(r.mallas);m.vigueta=mlVigueta(r);
+  m.varRig=num(r.rigidizante);m.varIsl=num(r.islabon);m.varBas=num(r.baston);
+  return m;
+}
+
+function porcentajeComision(r,c){
+  let p=num(c.comisionVendedor);
+  if(r.tipoPago==='Tarjeta')p+=r.modalidadTarjeta==='VisaCuotas'?num(c.comisionCuotas):num(c.comisionTarjeta);
+  return p/100;
+}
+
+function analizarVenta(r,c){
+  const suelta=r.etapa==='venta-material';
+  const material=materialDe(r);
+  const venta=suelta?(r.lineas||[]).reduce((s,l)=>s+num(l.cantidad)*num(l.precio),0)+num(r.fleteCobrado)
+    :(r.totalAcordado!==''&&r.totalAcordado!=null?num(r.totalAcordado):num(r.metros)*num(r.precioMetro));
+  const ingreso=esGeneral(c)?venta/1.12:venta;
+  const merma=1+num(c.merma)/100;
+  const costoMaterial=PRODUCTOS.reduce((s,[k])=>s+material[k]*num(c.costo[k]),0)*merma;
+  const manoObra=material.vigueta*num(c.manoObraMl);
+  const x=r.costos||{};
+  let flete,viajes,fleteEstimado=false;
+  if(suelta){flete=num(r.fleteCosto);viajes=num(r.viajes)||(flete?1:0)}
+  else if(x.fleteReal!==''&&x.fleteReal!=null){flete=num(x.fleteReal);viajes=num(x.viajes)||1}
+  else{
+    fleteEstimado=true;
+    viajes=num(x.viajes)||(num(c.capacidadViaje)>0?Math.ceil(num(r.metros)/num(c.capacidadViaje)):1);
+    flete=viajes*(num(c.fleteViaje)+num(c.descargaViaje)+2*num(x.km)*num(c.fleteKm));
+  }
+  const comisiones=venta*porcentajeComision(r,c);
+  const impuestoVenta=c.regimen==='pequeno'?venta*.05:c.regimen==='simplificado'?ingreso*.05:0;
+  const otros=num(x.otrosGastos)+num(x.reposicion)+(suelta?num(r.otrosGastos):0);
+  const contribucion=ingreso-costoMaterial-manoObra-flete-comisiones-impuestoVenta-otros;
+  return {r,suelta,fecha:fechaVenta(r),venta,ingreso,iva:venta-ingreso,material,costoMaterial,manoObra,flete,fleteEstimado,viajes,
+    comisiones,impuestoVenta,otros,contribucion,metros:suelta?0:num(r.metros),
+    margen:ingreso?contribucion/ingreso*100:NaN};
+}
+
+function rangoPeriodo(){
+  const hoy=hoyCal(),[a,m]=hoy.split('-').map(Number);
+  const iso=(y,mm,d)=>new Date(Date.UTC(y,mm-1,d)).toISOString().slice(0,10);
+  if(periodoUtil==='mes')return [iso(a,m,1),hoy];
+  if(periodoUtil==='pasado')return [iso(a,m-1,1),iso(a,m,0)];
+  if(periodoUtil==='trimestre')return [iso(a,m-2,1),hoy];
+  if(periodoUtil==='anio')return [iso(a,1,1),hoy];
+  if(periodoUtil==='rango')return [by('util-desde').value,by('util-hasta').value];
+  return ['',''];
+}
+function mesesEntre(desde,hasta){
+  if(!desde||!hasta||hasta<desde)return 0;
+  return (Date.parse(hasta)-Date.parse(desde)+864e5)/864e5/30.4375;
+}
+
+function ventasDelPeriodo(desde,hasta){
+  return [...records,...ventasMaterial.filter(v=>!v.anulada)]
+    .filter(r=>{const f=fechaVenta(r);return (!desde||f>=desde)&&(!hasta||(f&&f<=hasta))});
+}
+
+function resumenUtilidad(){
+  const c=costos();
+  let [desde,hasta]=rangoPeriodo();
+  const filas=ventasDelPeriodo(desde,hasta).map(r=>analizarVenta(r,c)).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  if(!desde&&filas.length)desde=filas.reduce((m,f)=>f.fecha&&f.fecha<m?f.fecha:m,filas[0].fecha||hoyCal());
+  const meses=mesesEntre(desde,hasta||hoyCal());
+  const t={venta:0,ingreso:0,iva:0,costoMaterial:0,manoObra:0,flete:0,comisiones:0,impuestoVenta:0,otros:0,contribucion:0,metros:0,viajes:0,estimados:0};
+  const material=Object.fromEntries(PRODUCTOS.map(([k])=>[k,0]));
+  const materialSuelto=Object.fromEntries(PRODUCTOS.map(([k])=>[k,0]));
+  let piezas=0;
+  for(const f of filas){
+    for(const k in t)if(k in f)t[k]+=f[k];
+    if(f.fleteEstimado)t.estimados++;
+    for(const k in material){material[k]+=f.material[k];if(f.suelta)materialSuelto[k]+=f.material[k]}
+    if(!f.suelta)piezas+=piezasVigueta(f.r);
+  }
+  const fijos=fijosMensuales(c)*meses;
+  const antesISR=t.contribucion-fijos;
+  const isr=c.regimen==='utilidades'?Math.max(0,antesISR)*.25:0;
+  const neta=antesISR-isr;
+  // Gastos fijos repartidos por m² entre las losas del período (las ventas sueltas, por proporción de venta).
+  for(const f of filas){
+    const base=t.metros>0&&!f.suelta?f.metros/t.metros:(!t.metros&&t.ingreso?f.ingreso/t.ingreso:0);
+    f.fijos=fijos*base;f.neta=f.contribucion-f.fijos;
+  }
+  return {c,desde,hasta,meses,filas,t,material,materialSuelto,piezas,fijos,isr,neta,antesISR};
+}
+
+// ---------- Dibujo ----------
+function el(tag,props={},...hijos){const e=Object.assign(document.createElement(tag),props);e.append(...hijos.filter(h=>h!=null&&h!==false));return e}
+function tile(etiqueta,valor,detalle,clase=''){return el('div',{className:'util-tile '+clase},el('span',{textContent:etiqueta}),el('strong',{textContent:valor}),detalle?el('small',{textContent:detalle}):null)}
+
+function dibujarUtilidad(){
+  const raiz=by('util-cuerpo');if(!raiz)return;
+  const {c,desde,hasta,meses,filas,t,material,materialSuelto,piezas,fijos,isr,neta,antesISR}=resumenUtilidad();
+  const sinCostos=!configCostos||PRODUCTOS.every(([k])=>!num(c.costo[k]));
+  by('util-aviso').hidden=!sinCostos;
+  by('util-periodo-texto').textContent=(desde?desde.split('-').reverse().join('/'):'inicio')+' a '+((hasta||hoyCal()).split('-').reverse().join('/'))+' · '+numero.format(Math.round(meses*10)/10)+' meses de gastos fijos';
+  raiz.replaceChildren();
+  if(!filas.length){raiz.append(el('section',{},el('p',{textContent:'No hay ventas en este período. Cambia el período o registra una venta de material suelto.'})));return}
+
+  // KPIs
+  const margen=t.ingreso?neta/t.ingreso*100:NaN;
+  const contribM2=t.metros?filas.filter(f=>!f.suelta).reduce((s,f)=>s+f.contribucion,0)/t.metros:0;
+  const equilibrio=contribM2>0?fijosMensuales(c)/contribM2:null;
+  const porCobrar=filas.filter(f=>!f.suelta&&f.r.controlCobro&&!f.r.cobroCerrado).reduce((s,f)=>s+Math.max(0,balanceCobro(f.r)||0)/100,0);
+  raiz.append(el('div',{className:'util-kpis'},
+    tile('Vendido',q(t.venta),filas.length+' ventas · '+numero.format(t.metros)+' m²'),
+    tile(neta>=0?'Utilidad neta real':'Pérdida neta',q(neta),'Después de costos, flete, comisiones, impuestos y gastos fijos',neta>=0?'util-bien':'util-mal'),
+    tile('Margen neto',pct(margen),'Sobre la venta'+(esGeneral(c)?' sin IVA':'')+' · meta '+pct(num(c.margenMeta)),margen>=num(c.margenMeta)?'util-bien':margen>=0?'util-ojo':'util-mal'),
+    tile('Utilidad por m²',t.metros?q(neta/t.metros):'—','Precio promedio '+(t.metros?q(filas.filter(f=>!f.suelta).reduce((s,f)=>s+f.venta,0)/t.metros):'—')+' por m²'),
+    tile('Utilidad antes de gastos fijos',q(t.contribucion),'Lo que deja cada venta por sí sola'),
+    tile('Punto de equilibrio',equilibrio?numero.format(Math.ceil(equilibrio))+' m²/mes':'—',fijosMensuales(c)?'Para cubrir '+q(fijosMensuales(c))+' de gastos fijos al mes':'Captura tus gastos fijos mensuales'),
+    tile('Por cobrar',q(porCobrar),'Parte de la utilidad que aún no entra a caja',porCobrar>0?'util-ojo':'')
+  ));
+
+  // A dónde va cada quetzal
+  const partes=[
+    ['Material (con '+pct(num(c.merma))+' de merma)',t.costoMaterial],
+    ['Mano de obra de planta',t.manoObra],
+    ['Flete'+(t.estimados?' ('+t.estimados+' estimados)':''),t.flete],
+    ['Comisiones (vendedor y tarjeta)',t.comisiones],
+    ['Impuestos (ISR / pequeño contribuyente)',t.impuestoVenta+isr],
+    ['Otros gastos y reposiciones',t.otros],
+    ['Gastos fijos del período',fijos]
+  ];
+  if(t.iva)partes.unshift(['IVA que se paga a SAT',t.iva]);
+  const quetzal=el('section',{},el('h2',{textContent:'¿A dónde se va cada quetzal vendido?'}));
+  const lista=el('div',{className:'util-barras'});
+  for(const [nombre,monto] of [...partes,[neta>=0?'Utilidad neta':'Pérdida neta',neta]]){
+    const p=t.venta?monto/t.venta*100:0,final=nombre.startsWith('Utilidad')||nombre.startsWith('Pérdida');
+    const barra=el('div',{className:'util-barra'+(final?(neta>=0?' util-barra-final':' util-barra-perdida'):'')});
+    barra.style.width=Math.min(100,Math.abs(p))+'%';
+    lista.append(el('div',{className:'util-fila-barra',title:nombre+': '+q(monto)+' ('+pct(p)+' de la venta)'},
+      el('span',{textContent:nombre}),el('div',{className:'util-pista'},barra),el('strong',{textContent:q(monto)}),el('small',{textContent:pct(p)})));
+  }
+  quetzal.append(el('p',{className:'hint',textContent:'De cada Q100 vendidos te quedan '+q(t.venta?neta/t.venta*100:0)+'.'}),lista);
+  raiz.append(quetzal);
+
+  // Material vendido
+  const mat=el('section',{},el('h2',{textContent:'Material vendido'}));
+  const tiles=el('div',{className:'util-kpis util-material'});
+  for(const [k,nombre,unidad] of PRODUCTOS){
+    if(!material[k]&&!num(c.costo[k]))continue;
+    const cantidad=k==='malla'?mostrarMallas(Math.round(material[k]*4)/4):numero.format(Math.round(material[k]*100)/100);
+    const detalle=[k==='vigueta'?numero.format(piezas)+' piezas':null,materialSuelto[k]?numero.format(materialSuelto[k])+' en venta suelta':null,num(c.costo[k])?'Costo '+q(material[k]*num(c.costo[k])):null].filter(Boolean).join(' · ');
+    tiles.append(tile(nombre,cantidad+' '+unidad,detalle));
+  }
+  tiles.append(tile('Losa vendida',numero.format(t.metros)+' m²',numero.format(t.viajes)+' viajes de flete'));
+  mat.append(tiles);raiz.append(mat);
+
+  // Utilidad por mes
+  const meses_=new Map();
+  for(const f of filas){const k=f.fecha.slice(0,7)||'Sin fecha';const g=meses_.get(k)||{venta:0,contribucion:0,metros:0};g.venta+=f.venta;g.contribucion+=f.contribucion;g.metros+=f.metros;meses_.set(k,g)}
+  const orden=[...meses_].sort((a,b)=>a[0].localeCompare(b[0]));
+  if(orden.length>1){
+    const tope=Math.max(...orden.map(([,g])=>Math.abs(g.contribucion)),1);
+    const graf=el('div',{className:'util-meses',role:'img','aria-label':'Utilidad antes de gastos fijos por mes'});
+    for(const [mes,g] of orden){
+      const alto=Math.abs(g.contribucion)/tope*100;
+      const col=el('div',{className:'util-mes',title:mes+' · venta '+q(g.venta)+' · utilidad antes de fijos '+q(g.contribucion)+' · '+numero.format(g.metros)+' m²'},
+        el('small',{textContent:q(g.contribucion).replace(/\.\d\d$/,'')}),el('div',{className:'util-col'+(g.contribucion<0?' util-col-neg':'')}),el('span',{textContent:mes}));
+      col.querySelector('.util-col').style.height=Math.max(2,alto)+'%';
+      graf.append(col);
+    }
+    raiz.append(el('section',{},el('h2',{textContent:'Utilidad por mes (antes de gastos fijos)'}),el('p',{className:'hint',textContent:'Gastos fijos al mes: '+q(fijosMensuales(c))+'. Cada barra que no los supere es un mes que no cubrió la operación.'}),graf));
+  }
+
+  // Alertas
+  const alertas=[];
+  const perdidas=filas.filter(f=>f.contribucion<0);
+  if(perdidas.length)alertas.push(perdidas.length+' venta(s) dejaron pérdida antes de gastos fijos: '+perdidas.map(f=>f.r.folio).join(', ')+'.');
+  const bajas=filas.filter(f=>f.contribucion>=0&&f.margen<num(c.margenMeta));
+  if(bajas.length)alertas.push(bajas.length+' venta(s) quedaron por debajo de tu meta de margen de '+pct(num(c.margenMeta))+'.');
+  if(t.estimados)alertas.push(t.estimados+' venta(s) usan flete estimado. Captura el costo real del viaje con «Costos reales» para afinar la utilidad.');
+  if(!fijosMensuales(c))alertas.push('No has capturado gastos fijos (renta, planilla fija, luz, agua, contador). Sin ellos la utilidad se ve más alta de lo real.');
+  if(c.regimen==='ninguno')alertas.push('No se están calculando impuestos. Elige tu régimen en «Costos y gastos».');
+  if(alertas.length)raiz.append(el('section',{className:'util-alertas'},el('h2',{textContent:'Puntos de atención'}),el('ul',{},...alertas.map(a=>el('li',{textContent:a})))));
+
+  // Detalle por venta
+  const tabla=el('table',{});
+  const cab=tabla.createTHead().insertRow();
+  for(const h of ['Folio','Fecha','Cliente','m²','Venta','Material y M. O.','Flete','Comisiones e imp.','Otros','Utilidad antes de fijos','Margen','Utilidad neta','']){cab.append(el('th',{textContent:h}))}
+  const cuerpo=tabla.createTBody();
+  for(const f of filas){
+    const tr=cuerpo.insertRow();
+    const semaforo=f.contribucion<0?'util-mal':f.margen<num(c.margenMeta)?'util-ojo':'util-bien';
+    const vals=[f.r.folio,f.fecha.split('-').reverse().join('/'),(f.suelta?'Material suelto · ':'')+(f.r.cliente||''),f.suelta?'—':numero.format(f.metros),q(f.venta),q(f.costoMaterial+f.manoObra),q(f.flete)+(f.fleteEstimado?' est.':''),q(f.comisiones+f.impuestoVenta),q(f.otros),q(f.contribucion),pct(f.margen),q(f.neta)];
+    vals.forEach((v,i)=>{const td=tr.insertCell();td.textContent=v;if(i===10)td.className=semaforo});
+    const b=el('button',{type:'button',textContent:f.suelta?'Editar':'Costos reales'});
+    b.onclick=()=>f.suelta?abrirVentaSuelta(f.r):abrirCostosVenta(f.r);
+    tr.insertCell().append(b);
+  }
+  const foot=tabla.createTFoot().insertRow();
+  ['Total','','',numero.format(t.metros),q(t.venta),q(t.costoMaterial+t.manoObra),q(t.flete),q(t.comisiones+t.impuestoVenta),q(t.otros),q(t.contribucion),pct(t.ingreso?t.contribucion/t.ingreso*100:NaN),q(t.contribucion-fijos),''].forEach(v=>foot.insertCell().textContent=v);
+  raiz.append(el('section',{},el('h2',{textContent:'Utilidad por venta'}),
+    el('p',{className:'hint',textContent:'«est.» indica flete estimado con tus tarifas. La utilidad neta reparte los gastos fijos según los m² de cada losa'+(isr?' y no incluye el ISR sobre utilidades ('+q(isr)+'), que se calcula sobre el total':'')+'.'}),
+    el('div',{className:'tabla-reporte'},tabla)));
+  ultimoResumen={filas,t,neta};
+}
+let ultimoResumen=null;
+
+// ---------- Simulador ----------
+function simularPrecio(){
+  const c=costos(),m2=num(by('sim-m2').value),km=num(by('sim-km').value),meta=num(by('sim-margen').value)/100;
+  const salida=by('sim-resultado');
+  if(m2<=0){salida.textContent='Escribe los m² de la losa para calcular.';return}
+  const hist=records.filter(r=>num(r.metros)>0);
+  const m2Hist=hist.reduce((s,r)=>s+num(r.metros),0);
+  const mlM2=m2Hist?hist.reduce((s,r)=>s+mlVigueta(r),0)/m2Hist:mlPorM2Defecto;
+  const varM2=m2Hist?hist.reduce((s,r)=>s+num(r.rigidizante)*num(c.costo.varRig)+num(r.islabon)*num(c.costo.varIsl)+num(r.baston)*num(c.costo.varBas),0)/m2Hist:0;
+  const mat=calcularMateriales(m2)||{bovedillas:0,mallas:0};
+  const bov=by('sim-peralte').value==='10'?'bov10':'bov15';
+  const costoMat=(mat.bovedillas*num(c.costo[bov])+mat.mallas*num(c.costo.malla)+mlM2*m2*num(c.costo.vigueta)+varM2*m2)*(1+num(c.merma)/100);
+  const mo=mlM2*m2*num(c.manoObraMl);
+  const viajes=num(c.capacidadViaje)>0?Math.ceil(m2/num(c.capacidadViaje)):1;
+  const flete=viajes*(num(c.fleteViaje)+num(c.descargaViaje)+2*km*num(c.fleteKm));
+  const mesesHist=(()=>{const fs=hist.map(fechaVenta).filter(Boolean).sort();return fs.length?Math.max(1,mesesEntre(fs[0],hoyCal())):0})();
+  const m2Mes=mesesHist?m2Hist/mesesHist:0;
+  const fijosM2=m2Mes?fijosMensuales(c)/m2Mes:0;
+  const C=costoMat+mo+flete+fijosM2*m2;
+  const f=esGeneral(c)?1.12:1;
+  const tarjeta=by('sim-tarjeta').checked?num(c.comisionTarjeta)/100:0;
+  const com=num(c.comisionVendedor)/100+tarjeta;
+  const tau=c.regimen==='pequeno'?.05:c.regimen==='simplificado'?.05/1.12:0;
+  const factorMeta=c.regimen==='utilidades'?meta/.75:meta;
+  const precio=margen=>{const d=1/f-com-tau-margen/f;return d>0?C/d:NaN};
+  const minimo=precio(0),sugerido=precio(factorMeta);
+  salida.replaceChildren(
+    el('div',{className:'util-kpis'},
+      tile('Costo total estimado',q(C),'Material '+q(costoMat)+' · M. O. '+q(mo)+' · flete '+q(flete)+' ('+viajes+' viaje'+(viajes>1?'s':'')+') · fijos '+q(fijosM2*m2)),
+      tile('Precio mínimo (sin ganar)',Number.isFinite(minimo)?q(minimo/m2)+' /m²':'—','Total '+q(minimo),'util-ojo'),
+      tile('Precio sugerido',Number.isFinite(sugerido)?q(sugerido/m2)+' /m²':'—','Total '+q(sugerido)+' para ganar '+pct(meta*100),'util-bien')),
+    el('p',{className:'hint',textContent:'Usa '+numero.format(Math.round(mlM2*100)/100)+' m lineales de vigueta por m²'+(m2Hist?' (promedio de tus envíos)':' (viguetas a 70 cm)')+(m2Mes?' y reparte los gastos fijos entre '+numero.format(Math.round(m2Mes))+' m² vendidos al mes en promedio':'')+'.'}));
+}
+
+// ---------- Diálogos ----------
+function campoNum(nombre,etiqueta,valor,paso='0.01',extra=''){
+  const l=el('label',{},etiqueta);
+  const i=el('input',{name:nombre,type:'number',step:paso,min:'0',value:valor===0||valor?String(valor):''});
+  if(extra)i.placeholder=extra;
+  l.append(i);return l;
+}
+async function guardarConfig(nuevos){
+  const registro={folio:FOLIO_COSTOS,etapa:'config-costos',costos:nuevos,...(configCostos?{revision:configCostos.revision}:{})};
+  configCostos=await guardarRemoto(registro,configCostos||undefined);
+}
+function abrirConfigCostos(){
+  const c=costos(),d=by('dlg-costos'),f=by('form-costos');
+  const prod=by('costos-productos');prod.replaceChildren();
+  for(const [k,nombre,unidad] of PRODUCTOS){
+    prod.append(campoNum('costo.'+k,nombre+' · costo por '+unidad+' (Q)',c.costo[k]),campoNum('precio.'+k,nombre+' · precio de venta suelta (Q)',c.precio[k]));
+  }
+  for(const k of ['merma','manoObraMl','fleteViaje','descargaViaje','fleteKm','capacidadViaje','comisionVendedor','comisionTarjeta','comisionCuotas','margenMeta'])f.elements[k].value=c[k]??'';
+  f.elements.regimen.value=c.regimen;
+  const fijos=by('costos-fijos');fijos.replaceChildren();
+  const fila=(x={})=>{const div=el('div',{className:'util-fijo'},el('input',{className:'concepto',placeholder:'Concepto (renta, planilla, luz…)',value:x.concepto||''}),el('input',{className:'monto',type:'number',step:'0.01',min:'0',placeholder:'Q al mes',value:x.monto??''}),el('button',{type:'button',textContent:'Quitar',onclick:()=>{div.remove();totalFijos()}}));div.querySelector('.monto').oninput=totalFijos;fijos.append(div)};
+  const totalFijos=()=>by('costos-fijos-total').textContent='Total mensual: '+q([...fijos.querySelectorAll('.monto')].reduce((s,i)=>s+num(i.value),0));
+  (c.fijos.length?c.fijos:[{concepto:'Renta de planta'},{concepto:'Planilla fija (administración, guardianía)'},{concepto:'Luz y agua'},{concepto:'Mantenimiento de maquinaria y moldes'},{concepto:'Contador y trámites'},{concepto:'Teléfono, internet y publicidad'},{concepto:'Depreciación de camión y equipo'}]).forEach(fila);
+  by('otro-fijo').onclick=()=>fila();
+  totalFijos();by('error-costos').textContent='';
+  f.onsubmit=async e=>{
+    e.preventDefault();
+    const n={...costos(),costo:{},precio:{}};
+    for(const [k] of PRODUCTOS){n.costo[k]=num(f.elements['costo.'+k].value);n.precio[k]=num(f.elements['precio.'+k].value)}
+    for(const k of ['merma','manoObraMl','fleteViaje','descargaViaje','fleteKm','capacidadViaje','comisionVendedor','comisionTarjeta','comisionCuotas','margenMeta'])n[k]=num(f.elements[k].value);
+    n.regimen=f.elements.regimen.value;
+    n.fijos=[...fijos.children].map(div=>({concepto:div.querySelector('.concepto').value.trim(),monto:num(div.querySelector('.monto').value)})).filter(x=>x.concepto||x.monto);
+    try{await guardarConfig(n);d.close();dibujarUtilidad();by('notice').textContent='Costos guardados.'}
+    catch(error){by('error-costos').textContent='No se pudo guardar. '+error.message}
+  };
+  d.showModal();
+}
+
+function abrirCostosVenta(r){
+  const d=by('dlg-venta'),f=by('form-venta'),x=r.costos||{},c=costos();
+  const a=analizarVenta(r,c);
+  by('venta-resumen').textContent=r.folio+' · '+r.cliente+' · '+numero.format(num(r.metros))+' m² · venta '+q(a.venta)+' · flete estimado '+q(analizarVenta({...r,costos:{viajes:x.viajes,km:x.km}},c).flete);
+  for(const k of ['viajes','km','fleteReal','reposicion','otrosGastos'])f.elements[k].value=x[k]??'';
+  f.elements.detalle.value=x.detalle||'';
+  by('error-venta').textContent='';
+  f.onsubmit=async e=>{
+    e.preventDefault();
+    const nuevos={};
+    for(const k of ['viajes','km','fleteReal','reposicion','otrosGastos'])if(f.elements[k].value!=='')nuevos[k]=num(f.elements[k].value);
+    if(f.elements.detalle.value.trim())nuevos.detalle=f.elements.detalle.value.trim();
+    try{Object.assign(r,await guardarRemoto({...r,costos:nuevos},r));d.close();render();by('notice').textContent='Costos de '+r.folio+' guardados.'}
+    catch(error){by('error-venta').textContent='No se pudo guardar. '+error.message}
+  };
+  d.showModal();
+}
+
+function abrirVentaSuelta(v){
+  const d=by('dlg-suelta'),f=by('form-suelta'),c=costos(),lineas=by('suelta-lineas');
+  by('titulo-suelta').textContent=v?'Editar venta · '+v.folio:'Venta de material suelto';
+  f.reset();lineas.replaceChildren();by('error-suelta').textContent='';
+  by('anular-suelta').hidden=!v;
+  const total=()=>{const s=[...lineas.children].reduce((s,l)=>s+num(l.querySelector('.cant').value)*num(l.querySelector('.prec').value),0)+num(f.elements.fleteCobrado.value);by('suelta-total').textContent='Total de la venta: '+q(s)};
+  const fila=(x={})=>{
+    const sel=el('select',{className:'prod'},...PRODUCTOS.map(([k,n,u])=>new Option(n+' ('+u+')',k)));
+    if(x.producto)sel.value=x.producto;
+    const cant=el('input',{className:'cant',type:'number',step:'0.01',min:'0.01',required:true,placeholder:'Cantidad',value:x.cantidad??''});
+    const prec=el('input',{className:'prec',type:'number',step:'0.01',min:'0',required:true,placeholder:'Precio unitario',value:x.precio??(num(c.precio[sel.value])||'')});
+    sel.onchange=()=>{if(num(c.precio[sel.value]))prec.value=c.precio[sel.value];total()};
+    cant.oninput=prec.oninput=total;
+    const div=el('div',{className:'util-linea'},sel,cant,prec,el('button',{type:'button',textContent:'Quitar',onclick:()=>{div.remove();total()}}));
+    lineas.append(div);
+  };
+  (v?.lineas?.length?v.lineas:[{}]).forEach(fila);
+  by('otra-linea').onclick=()=>fila();
+  f.elements.fecha.value=v?.fecha||hoyCal();
+  for(const k of ['cliente','tipoPago','fleteCobrado','fleteCosto','otrosGastos','notas'])f.elements[k].value=v?.[k]??'';
+  f.elements.fleteCobrado.oninput=total;total();
+  const guardar=async extra=>{
+    const r={...(v||{}),etapa:'venta-material',fecha:f.elements.fecha.value,cliente:f.elements.cliente.value.trim(),tipoPago:f.elements.tipoPago.value,
+      lineas:[...lineas.children].map(l=>({producto:l.querySelector('.prod').value,cantidad:num(l.querySelector('.cant').value),precio:num(l.querySelector('.prec').value)})),
+      fleteCobrado:num(f.elements.fleteCobrado.value),fleteCosto:num(f.elements.fleteCosto.value),otrosGastos:num(f.elements.otrosGastos.value),notas:f.elements.notas.value.trim(),...extra};
+    r.folio=v?.folio||'VM-'+crypto.randomUUID().slice(0,8).toUpperCase();
+    try{
+      const g=await guardarRemoto(r,v);
+      ventasMaterial=[...ventasMaterial.filter(x=>x.folio!==g.folio),g];
+      d.close();dibujarUtilidad();by('notice').textContent=extra?.anulada?'Venta anulada.':'Venta de material guardada.';
+    }catch(error){by('error-suelta').textContent='No se pudo guardar. '+error.message}
+  };
+  f.onsubmit=e=>{e.preventDefault();if(!lineas.children.length){by('error-suelta').textContent='Agrega al menos un producto.';return}guardar()};
+  by('anular-suelta').onclick=()=>{if(confirm('¿Anular esta venta? Dejará de contar en el análisis.'))guardar({anulada:true})};
+  d.showModal();
+}
+
+function exportarUtilidad(){
+  if(!ultimoResumen)return;
+  const cab=['Folio','Fecha','Tipo','Cliente','m²','Venta (Q)','Ingreso sin IVA (Q)','Material (Q)','Mano de obra (Q)','Flete (Q)','Flete estimado','Comisiones (Q)','Impuesto sobre venta (Q)','Otros (Q)','Utilidad antes de fijos (Q)','Gastos fijos asignados (Q)','Utilidad neta (Q)','Margen %',...PRODUCTOS.map(([,n,u])=>n+' ('+u+')')];
+  const r2=n=>Math.round(n*100)/100;
+  const filas=ultimoResumen.filas.map(f=>[f.r.folio,f.fecha,f.suelta?'Material suelto':'Losa',f.r.cliente||'',f.metros,r2(f.venta),r2(f.ingreso),r2(f.costoMaterial),r2(f.manoObra),r2(f.flete),f.fleteEstimado?'Sí':'No',r2(f.comisiones),r2(f.impuestoVenta),r2(f.otros),r2(f.contribucion),r2(f.fijos),r2(f.neta),Number.isFinite(f.margen)?r2(f.margen):'',...PRODUCTOS.map(([k])=>r2(f.material[k]))]);
+  const celda=v=>'"'+(typeof v==='string'&&/^[\s]*[=+@-]/.test(v)?"'":'')+String(v).replaceAll('"','""')+'"';
+  const archivo=new Blob(['\uFEFF'+[cab,...filas].map(f=>f.map(celda).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(archivo),a=document.createElement('a');a.href=url;a.download='MI-LOSA-utilidad.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+// ---------- Eventos ----------
+for(const b of document.querySelectorAll('[data-periodo]'))b.onclick=()=>{
+  periodoUtil=b.dataset.periodo;
+  for(const o of document.querySelectorAll('[data-periodo]'))o.setAttribute('aria-pressed',String(o===b));
+  by('util-rango').hidden=periodoUtil!=='rango';dibujarUtilidad();
+};
+for(const id of ['util-desde','util-hasta'])by(id).addEventListener('input',dibujarUtilidad);
+by('util-config').onclick=abrirConfigCostos;
+by('util-config-aviso').onclick=abrirConfigCostos;
+by('util-suelta').onclick=()=>abrirVentaSuelta(null);
+by('util-csv').onclick=exportarUtilidad;
+by('util-imprimir').onclick=()=>window.print();
+for(const id of ['sim-m2','sim-km','sim-margen','sim-peralte','sim-tarjeta'])by(id).addEventListener('input',simularPrecio);
+for(const id of ['cerrar-costos','cerrar-venta','cerrar-suelta'])by(id).onclick=()=>by(id).closest('dialog').close();
+// Actualización automática cada minuto mientras el apartado está abierto.
+setInterval(async()=>{
+  if(by('utilidad').hidden||document.hidden||document.querySelector('dialog[open]')||document.querySelector('main').inert)return;
+  try{await actualizarLista();by('util-sync').textContent='Actualizado '+new Date().toLocaleTimeString('es-GT',{hour:'2-digit',minute:'2-digit'})}catch{}
+},60000);
