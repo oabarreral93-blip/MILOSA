@@ -111,6 +111,8 @@ function armarVigueta(){
     el('div',{className:'acciones',style:'margin-top:16px'},
       el('button',{type:'submit',className:'save',style:'width:auto;margin:0',textContent:'Guardar y usar en Utilidad real'}),
       el('button',{type:'button',textContent:'Imprimir / PDF',onclick:()=>window.print()})),
+    (()=>{const l=el('label',{className:'util-check util-retro'});l.append(el('input',{type:'checkbox',id:'vig-retro'}),'Corregir también las ventas anteriores (solo si el costo guardado estaba mal)');return l})(),
+    el('p',{className:'hint',textContent:'Al guardar, el costo nuevo aplica a las ventas desde hoy. Las ventas anteriores conservan el costo que tenían.'}),
     el('p',{id:'vig-estado',role:'status',className:'notice'}));
   raiz.append(el('h1',{textContent:'Costo de vigueta'}),
     el('p',{textContent:'Calcula cuánto te cuesta fabricar un metro lineal de vigueta con armadura, concreto e islabones de refuerzo, incluyendo el desperdicio. Al guardarlo, Utilidad real usa este costo en todas las ventas.'}),
@@ -121,7 +123,7 @@ function armarVigueta(){
     e.preventDefault();
     const n={...costos(),vig:leerVig()};
     by('vig-estado').textContent='Guardando…';
-    try{await guardarConfig(n);delete raiz.dataset.cambios;by('vig-estado').textContent='Guardado. Utilidad real usa '+q(calcVigueta(n.vig,'15').total)+' por metro lineal en peralte 15 y '+q(calcVigueta(n.vig,'10').total)+' en peralte 10, según cada venta.'}
+    try{await guardarConfig(n,by('vig-retro').checked);by('vig-retro').checked=false;delete raiz.dataset.cambios;by('vig-estado').textContent='Guardado. Utilidad real usa '+q(calcVigueta(n.vig,'15').total)+' por metro lineal en peralte 15 y '+q(calcVigueta(n.vig,'10').total)+' en peralte 10, según cada venta.'}
     catch(error){by('vig-estado').textContent='No se pudo guardar. '+error.message}
   };
   res.querySelector('[type=submit]').onclick=e=>{e.preventDefault();f.requestSubmit()};

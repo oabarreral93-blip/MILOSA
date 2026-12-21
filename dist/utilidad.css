@@ -44,3 +44,4 @@
 #costo-vigueta tfoot td{font-weight:700;border-top:2px solid #302b2b}
 @media(max-width:860px){.vig-layout{grid-template-columns:1fr}.vig-resultado{position:static}}
 @media print{body.con-utilidad #form-vig input{border:0;padding:2px}.vig-layout{grid-template-columns:1fr}}
+.util-retro{margin:10px 0;font-weight:600}

@@ -22,10 +22,38 @@ const pct=n=>Number.isFinite(n)?numero.format(Math.round(n*10)/10)+' %':'—';
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0};
 let periodoUtil='mes',refrescoUtil=null;
 
-function costos(){
-  const c={...BASE_COSTOS,...(configCostos?.costos||{})};
+function completar(x){
+  const c={...BASE_COSTOS,...(x||{})};
   c.costo={...c.costo};c.precio={...c.precio};c.fijos=[...(c.fijos||[])];
+  delete c.historial;
   return c;
+}
+// Costos vigentes hoy (los que se editan y usa el simulador).
+function costos(){return completar(configCostos?.costos)}
+// Historial de costos: cada versión rige desde su fecha. Las ventas usan la versión de su fecha,
+// así un cambio de costo solo afecta a las ventas nuevas.
+function historialCostos(){
+  const h=configCostos?.costos?.historial;
+  return Array.isArray(h)&&h.length?h:[{desde:'0000-01-01',costos:configCostos?.costos||{}}];
+}
+function costosEn(fecha){
+  const h=historialCostos();
+  let v=h[0];
+  for(const x of h)if(x.desde<=(fecha||'9999'))v=x;
+  return completar(v.costos);
+}
+// Gastos fijos del rango, cada tramo con los gastos fijos vigentes en esas fechas.
+function fijosEnRango(desde,hasta){
+  if(!desde||!hasta||hasta<desde)return 0;
+  const h=historialCostos(),dia=864e5;
+  let total=0;
+  h.forEach((x,i)=>{
+    const ini=i===0?desde:(x.desde>desde?x.desde:desde);
+    const fin=h[i+1]?new Date(Date.parse(h[i+1].desde)-dia).toISOString().slice(0,10):hasta;
+    const f=fin<hasta?fin:hasta;
+    if(f>=ini)total+=fijosMensuales(completar(x.costos))*mesesEntre(ini,f);
+  });
+  return total;
 }
 // Costo de fabricar un metro lineal de vigueta: armadura (joist) + concreto. La mano de obra va aparte.
 function partesVigueta(c,peralte){
@@ -115,7 +143,7 @@ function ventasDelPeriodo(desde,hasta){
 function resumenUtilidad(){
   const c=costos();
   let [desde,hasta]=rangoPeriodo();
-  const filas=ventasDelPeriodo(desde,hasta).map(r=>analizarVenta(r,c)).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  const filas=ventasDelPeriodo(desde,hasta).map(r=>analizarVenta(r,costosEn(fechaVenta(r)))).sort((a,b)=>b.fecha.localeCompare(a.fecha));
   if(!desde&&filas.length)desde=filas.reduce((m,f)=>f.fecha&&f.fecha<m?f.fecha:m,filas[0].fecha||hoyCal());
   const meses=mesesEntre(desde,hasta||hoyCal());
   const t={venta:0,ingreso:0,iva:0,costoMaterial:0,armadura:0,concreto:0,islabones:0,manoObra:0,flete:0,comisiones:0,impuestoVenta:0,otros:0,contribucion:0,metros:0,viajes:0,estimados:0};
@@ -128,7 +156,7 @@ function resumenUtilidad(){
     for(const k in material){material[k]+=f.material[k];if(f.suelta)materialSuelto[k]+=f.material[k]}
     if(!f.suelta)piezas+=piezasVigueta(f.r);
   }
-  const fijos=fijosMensuales(c)*meses;
+  const fijos=fijosEnRango(desde,hasta||hoyCal());
   const antesISR=t.contribucion-fijos;
   const isr=c.regimen==='utilidades'?Math.max(0,antesISR)*.25:0;
   const neta=antesISR-isr;
@@ -298,8 +326,12 @@ function campoNum(nombre,etiqueta,valor,paso='0.01',extra=''){
   if(extra)i.placeholder=extra;
   l.append(i);return l;
 }
-async function guardarConfig(nuevos){
-  const registro={folio:FOLIO_COSTOS,etapa:'config-costos',costos:nuevos,...(configCostos?{revision:configCostos.revision}:{})};
+async function guardarConfig(nuevos,retroactivo=false){
+  const actual=completar(nuevos),hoy=hoyCal();
+  let historial=retroactivo?[]:historialCostos().filter(x=>x.desde<hoy).map(x=>({desde:x.desde,costos:completar(x.costos)}));
+  if(!configCostos)historial=[];
+  historial.push({desde:historial.length?hoy:'0000-01-01',costos:actual});
+  const registro={folio:FOLIO_COSTOS,etapa:'config-costos',costos:{...actual,historial},...(configCostos?{revision:configCostos.revision}:{})};
   configCostos=await guardarRemoto(registro,configCostos||undefined);
 }
 function abrirConfigCostos(){
@@ -327,7 +359,7 @@ function abrirConfigCostos(){
     for(const k of ['merma','fleteViaje','descargaViaje','fleteKm','capacidadViaje','comisionVendedor','comisionTarjeta','comisionCuotas','margenMeta'])n[k]=num(f.elements[k].value);
     n.regimen=f.elements.regimen.value;
     n.fijos=[...fijos.children].map(div=>({concepto:div.querySelector('.concepto').value.trim(),monto:num(div.querySelector('.monto').value)})).filter(x=>x.concepto||x.monto);
-    try{await guardarConfig(n);d.close();dibujarUtilidad();by('notice').textContent='Costos guardados.'}
+    try{await guardarConfig(n,f.elements.retroactivo.checked);f.elements.retroactivo.checked=false;d.close();dibujarUtilidad();by('notice').textContent='Costos guardados.'}
     catch(error){by('error-costos').textContent='No se pudo guardar. '+error.message}
   };
   d.showModal();
@@ -335,8 +367,8 @@ function abrirConfigCostos(){
 
 function abrirCostosVenta(r){
   const d=by('dlg-venta'),f=by('form-venta'),x=r.costos||{},c=costos();
-  const a=analizarVenta(r,c);
-  by('venta-resumen').textContent=r.folio+' · '+r.cliente+' · '+numero.format(num(r.metros))+' m² · venta '+q(a.venta)+' · flete estimado '+q(analizarVenta({...r,costos:{viajes:x.viajes,km:x.km}},c).flete);
+  const a=analizarVenta(r,costosEn(fechaVenta(r)));
+  by('venta-resumen').textContent=r.folio+' · '+r.cliente+' · '+numero.format(num(r.metros))+' m² · venta '+q(a.venta)+' · flete estimado '+q(analizarVenta({...r,costos:{viajes:x.viajes,km:x.km}},costosEn(fechaVenta(r))).flete);
   for(const k of ['viajes','km','fleteReal','reposicion','otrosGastos'])f.elements[k].value=x[k]??'';
   f.elements.detalle.value=x.detalle||'';
   by('error-venta').textContent='';
