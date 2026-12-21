@@ -20,7 +20,7 @@ const mlPorM2Defecto=1.43; // viguetas a 70 cm entre ejes
 const q=n=>moneda.format(Math.round((Number(n)||0)*100)/100);
 const pct=n=>Number.isFinite(n)?numero.format(Math.round(n*10)/10)+' %':'—';
 const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0};
-let periodoUtil='mes',refrescoUtil=null;
+let clienteUtil='',periodoUtil='mes',refrescoUtil=null;
 
 function completar(x){
   const c={...BASE_COSTOS,...(x||{})};
@@ -268,7 +268,16 @@ function dibujarUtilidad(){
   const cab=tabla.createTHead().insertRow();
   for(const h of ['Folio','Fecha','Cliente','m²','Venta','Material y vigueta','Flete','Comisiones e imp.','Otros','Utilidad antes de fijos','Margen','Utilidad neta','']){cab.append(el('th',{textContent:h}))}
   const cuerpo=tabla.createTBody();
-  for(const f of filas){
+  // Filtro por cliente: muestra solo sus ventas para sacar el reporte individual de cada una.
+  const nombre=f=>(f.r.cliente||'Sin nombre').trim();
+  const clientes=[...new Set(filas.map(nombre))].sort((a,b)=>a.localeCompare(b,'es'));
+  if(clienteUtil&&!clientes.includes(clienteUtil))clienteUtil='';
+  const selCliente=el('select',{id:'util-cliente'},new Option('Todos los clientes',''),...clientes.map(n=>new Option(n,n)));
+  selCliente.value=clienteUtil;
+  selCliente.onchange=()=>{clienteUtil=selCliente.value;dibujarUtilidad()};
+  const vista=clienteUtil?filas.filter(f=>nombre(f)===clienteUtil):filas;
+  const sum=k=>vista.reduce((s,f)=>s+(f[k]||0),0);
+  for(const f of vista){
     const tr=cuerpo.insertRow();
     const semaforo=f.contribucion<0?'util-mal':f.margen<num(c.margenMeta)?'util-ojo':'util-bien';
     const vals=[f.r.folio,f.fecha.split('-').reverse().join('/'),(f.suelta?'Material suelto · ':'')+(f.r.cliente||''),f.suelta?'—':numero.format(f.metros),q(f.venta),q(f.costoMaterial+f.armadura+f.concreto+f.islabones+f.manoObra),q(f.flete)+(f.fleteEstimado?' est.':''),q(f.comisiones+f.impuestoVenta),q(f.otros),q(f.contribucion),pct(f.margen),q(f.neta)];
@@ -280,8 +289,10 @@ function dibujarUtilidad(){
     tr.insertCell().append(b,' ',rep);
   }
   const foot=tabla.createTFoot().insertRow();
-  ['Total','','',numero.format(t.metros),q(t.venta),q(t.costoMaterial+t.armadura+t.concreto+t.islabones+t.manoObra),q(t.flete),q(t.comisiones+t.impuestoVenta),q(t.otros),q(t.contribucion),pct(t.ingreso?t.contribucion/t.ingreso*100:NaN),q(t.contribucion-fijos),''].forEach(v=>foot.insertCell().textContent=v);
-  raiz.append(el('section',{},el('h2',{textContent:'Utilidad por venta'}),
+  [clienteUtil?'Total del cliente':'Total','','',numero.format(sum('metros')),q(sum('venta')),q(sum('costoMaterial')+sum('armadura')+sum('concreto')+sum('islabones')+sum('manoObra')),q(sum('flete')),q(sum('comisiones')+sum('impuestoVenta')),q(sum('otros')),q(sum('contribucion')),pct(sum('ingreso')?sum('contribucion')/sum('ingreso')*100:NaN),q(sum('neta')),''].forEach(v=>foot.insertCell().textContent=v);
+  const filtro=el('label',{className:'util-filtro-cliente'},'Cliente');filtro.append(selCliente);
+  raiz.append(el('section',{},el('h2',{textContent:'Utilidad por venta'}),filtro,
+    el('p',{className:'hint',textContent:'Elige un cliente y pulsa «Reporte» en la venta para imprimir su costo real en media carta.'}),
     el('p',{className:'hint',textContent:'«est.» indica flete estimado con tus tarifas. La utilidad neta reparte los gastos fijos según los m² de cada losa'+(isr?' y no incluye el ISR sobre utilidades ('+q(isr)+'), que se calcula sobre el total':'')+'.'}),
     el('div',{className:'tabla-reporte'},tabla)));
   ultimoResumen={filas,t,neta};
