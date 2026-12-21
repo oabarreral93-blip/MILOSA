@@ -275,7 +275,9 @@ function dibujarUtilidad(){
     vals.forEach((v,i)=>{const td=tr.insertCell();td.textContent=v;if(i===10)td.className=semaforo});
     const b=el('button',{type:'button',textContent:f.suelta?'Editar':'Costos reales'});
     b.onclick=()=>f.suelta?abrirVentaSuelta(f.r):abrirCostosVenta(f.r);
-    tr.insertCell().append(b);
+    const rep=el('button',{type:'button',textContent:'Reporte',title:'Reporte de costo real de esta venta (media carta)'});
+    rep.onclick=()=>reporteVenta(f);
+    tr.insertCell().append(b,' ',rep);
   }
   const foot=tabla.createTFoot().insertRow();
   ['Total','','',numero.format(t.metros),q(t.venta),q(t.costoMaterial+t.armadura+t.concreto+t.islabones+t.manoObra),q(t.flete),q(t.comisiones+t.impuestoVenta),q(t.otros),q(t.contribucion),pct(t.ingreso?t.contribucion/t.ingreso*100:NaN),q(t.contribucion-fijos),''].forEach(v=>foot.insertCell().textContent=v);
