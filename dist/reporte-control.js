@@ -32,7 +32,7 @@ function reporteCostoVigueta(){
   const datos=[
     ['Armadura peralte 15',q(num(v.joistPieza15??v.joistPieza))+' por pieza de '+numero.format(num(v.joistLargo15??v.joistLargo))+' m'],
     ['Armadura peralte 10',q(num(v.joistPieza10??v.joistPieza))+' por pieza de '+numero.format(num(v.joistLargo10??v.joistLargo))+' m'],
-    ['Concreto',numero.format(num(v.mezBolsas))+' bolsa(s) de cemento a '+q(num(v.cementoBolsa))+' + '+numero.format(num(v.arenaCarr))+' carretada(s) de arena a '+q(num(v.arenaCarrPrecio))+' · rinde '+numero.format(num(v.mezRinde))+' m'],
+    ['Concreto',numero.format(num(v.mezBolsas))+' bolsa(s) de cemento a '+q(num(v.cementoBolsa))+' + '+numero.format(num(v.arenaCarr))+' carretada(s) de arena a '+q(num(v.arenaCarrPrecio))+' + '+numero.format(num(v.piedrinCarr))+' de piedrín a '+q(num(v.piedrinCarrPrecio))+' · rinde '+numero.format(num(v.mezRinde))+' m'],
     ['Islabones',numero.format(Math.round(a.islPorMl*100)/100)+' por m lineal a '+q(a.costoIsl)+' c/u'],
     ['Desperdicio',[['joistDesp','armadura'],['concDesp','concreto'],['islDesp','islabones']].map(([k,n])=>n+' '+pct(num(v[k]))).join(' · ')]
   ];
