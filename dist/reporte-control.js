@@ -88,3 +88,61 @@ function reporteCostoVigueta(){
 }
 
 by('util-reporte').onclick=reporteCostoReal;
+
+// Dos pares dato-valor por renglón para que la hoja quepa en una sola media carta.
+function pares(l){const r=[];for(let i=0;i<l.length;i+=2)r.push([...l[i],...(l[i+1]||['',''])]);return r}
+
+// Reporte individual: costo real de una losa o venta de material, con el costo vigente en su fecha.
+function reporteVenta(f){
+  const r=f.r,c=costosEn(f.fecha),fecha=f.fecha.split('-').reverse().join('/');
+  const pv=x=>f.venta?pct(x/f.venta*100):'—';
+  const merma=1+num(c.merma)/100;
+  const datos=f.suelta?[
+    ['Cliente',r.cliente||''],['Fecha',fecha],['Tipo de pago',r.tipoPago||'Sin registrar'],...(r.notas?[['Notas',r.notas]]:[])
+  ]:[
+    ['Cliente',r.cliente||''],['Obra',r.direccion||''],['Cierre',fecha],['Entrega',(r.fechaEntrega||r.fecha||'').split('-').reverse().join('/')],
+    ['Superficie',numero.format(f.metros)+' m² · peralte '+(r.peralte||'15')+' cm'],
+    ['Precio por m²',r.precioMetro!==''&&r.precioMetro!=null?q(r.precioMetro):'—'],
+    ['Tipo de pago',(r.tipoPago||'Sin registrar')+(r.modalidadTarjeta?' · '+r.modalidadTarjeta:'')]
+  ];
+  const mat=[];
+  for(const [k,nombre,unidad] of PRODUCTOS){
+    if(!f.material[k]||k==='vigueta')continue;
+    const cant=k==='malla'?mostrarMallas(Math.round(f.material[k]*4)/4):numero.format(f.material[k]);
+    mat.push([nombre,cant+' '+unidad,q(num(c.costo[k])*merma),q(f.costoProducto[k]||0)]);
+  }
+  if(f.material.vigueta){
+    const ml=f.material.vigueta,pz=f.suelta?'':' · '+numero.format(piezasVigueta(r))+' pzas.';
+    mat.push(filaFuerte(['Vigueta',numero.format(Math.round(ml*100)/100)+' m'+pz,q((f.armadura+f.concreto+f.islabones+f.manoObra)/ml),q(f.armadura+f.concreto+f.islabones+f.manoObra)]));
+    for(const [n,v] of [['  Armadura',f.armadura],['  Concreto',f.concreto],['  Islabones y otros',f.islabones],['  Mano de obra',f.manoObra]])if(v)mat.push([n,'',q(v/ml),q(v)]);
+  }
+  const x=r.costos||{};
+  const costoTotal=f.ingreso-f.contribucion;
+  const resumen=[
+    filaFuerte(['Venta',q(f.venta),'100 %']),
+    ...(f.iva?[['IVA (se paga a SAT)',q(f.iva),pv(f.iva)]]:[]),
+    ['Material y vigueta',q(f.costoMaterial+f.armadura+f.concreto+f.islabones+f.manoObra),pv(f.costoMaterial+f.armadura+f.concreto+f.islabones+f.manoObra)],
+    ['Flete'+(f.fleteEstimado?' (estimado':' (real')+', '+f.viajes+' viaje'+(f.viajes===1?'':'s')+(num(x.km)?', '+numero.format(num(x.km))+' km':'')+')',q(f.flete),pv(f.flete)],
+    ['Comisiones',q(f.comisiones),pv(f.comisiones)],
+    ['Impuesto sobre la venta',q(f.impuestoVenta),pv(f.impuestoVenta)],
+    ['Otros gastos y reposiciones'+(x.detalle?' · '+x.detalle:''),q(f.otros),pv(f.otros)],
+    filaFuerte(['Costo real',q(costoTotal),pv(costoTotal)]),
+    filaFuerte(['Utilidad antes de gastos fijos',q(f.contribucion),pv(f.contribucion)]),
+    ['Gastos fijos asignados',q(f.fijos||0),pv(f.fijos||0)]
+  ];
+  const neta=f.neta??f.contribucion;
+  const bloques=[
+    tablaControl(['Dato','Valor','Dato','Valor'],pares(datos),null,4),
+    el('h2',{textContent:'Material y fabricación'}),
+    tablaControl(['Concepto','Cantidad','Costo unitario','Costo'],mat),
+    el('h2',{textContent:'Costo real y utilidad'}),
+    tablaControl(['Concepto','Monto','% venta'],resumen,[neta>=0?'Utilidad neta':'Pérdida neta',q(neta),pv(neta)])
+  ];
+  const indic=[];
+  if(f.metros)indic.push(['Costo real por m²',q(costoTotal/f.metros)],['Utilidad neta por m²',q(neta/f.metros)]);
+  indic.push(['Margen neto',pct(f.ingreso?neta/f.ingreso*100:NaN)]);
+  if(!f.suelta&&r.controlCobro&&balanceCobro(r)!==null){const s=balanceCobro(r)/100;indic.push(['Saldo por cobrar',r.cobroCerrado?'Cobrado':q(Math.max(0,s))])}
+  bloques.push(el('h2',{textContent:'Indicadores'}),tablaControl(['Indicador','Valor','Indicador','Valor'],pares(indic),null,4));
+  bloques.push(el('p',{className:'control-nota',textContent:'Costos vigentes al '+fecha+'.'+(f.fleteEstimado?' Flete estimado con las tarifas; captura el real en «Costos reales».':'')+' Gastos fijos repartidos por m² entre las ventas del período mostrado.'}));
+  imprimirControl('Costo real · '+r.folio,(f.suelta?'Venta de material suelto':'Losa')+' · '+(r.cliente||''),bloques);
+}
