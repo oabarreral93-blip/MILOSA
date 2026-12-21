@@ -319,10 +319,15 @@ function dibujarUtilidad(){
   if(alertas.length)raiz.append(el('section',{className:'util-alertas'},el('h2',{textContent:'Puntos de atención'}),el('ul',{},...alertas.map(a=>el('li',{textContent:a})))));
 
   // Detalle por venta, con buscador por cliente o teléfono.
-  const buscador=el('input',{type:'search',id:'util-buscar',placeholder:'Nombre del cliente o número de teléfono',value:busquedaUtil,autocomplete:'off'});
+  const buscador=el('input',{type:'search',id:'util-buscar',placeholder:'Escribe o elige un cliente de la lista',value:busquedaUtil,autocomplete:'off'});
+  // Lista de clientes con ventas (de cualquier fecha) para elegir sin escribir el nombre completo.
+  const vistos=new Map();
+  for(const f of resumenUtilidad(['','']).filas){const n=(f.r.cliente||'').trim();if(n&&!vistos.has(n.toLowerCase()))vistos.set(n.toLowerCase(),[n,f.r.telefono||''])}
+  const lista=el('datalist',{id:'util-clientes'},...[...vistos.values()].sort((a,b)=>a[0].localeCompare(b[0],'es')).map(([n,t])=>{const o=new Option(t?'Tel. '+t:'',n);o.textContent=t?'Tel. '+t:'';return o}));
+  buscador.setAttribute('list','util-clientes');
   const caja=el('div',{id:'util-ventas'});
   buscador.oninput=()=>{busquedaUtil=buscador.value;pintarVentas(caja,filas,c,isr)};
-  const etiqueta=el('label',{className:'util-filtro-cliente'},'Buscar');etiqueta.append(buscador);
+  const etiqueta=el('label',{className:'util-filtro-cliente'},'Buscar');etiqueta.append(buscador,lista);
   raiz.append(el('section',{},el('h2',{textContent:'Utilidad por venta'}),etiqueta,
     el('p',{className:'hint',textContent:'Al buscar se muestran todas las ventas de ese cliente, de cualquier fecha. Pulsa «Reporte» en una venta para imprimir su costo real en media carta.'}),caja));
   pintarVentas(caja,filas,c,isr);
