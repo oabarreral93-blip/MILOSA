@@ -33,6 +33,7 @@ function dibujarCotizaciones(){
     detalleCobro(fila,r);
     botonOrdenCompra(fila,r);
     piezaCal('button','Editar cotización',fila).onclick=()=>editarEnvio(r,true);
+    botonEliminar(fila,r,'la cotización '+folioCotizacion(r));
   }
 }
 configurarEditor(true);
@@ -70,6 +71,7 @@ function dibujarCompras(){
       if(r.fabricacion)piezaCal('button','Ver en fabricación',fila).onclick=()=>view('fabrica');
       else botonEnviarFabrica(fila,r);
     }else piezaCal('button','Ver nota de envío',fila).onclick=()=>mostrarNota(r);
+    botonEliminar(fila,r,'la orden '+orden.folio);
   }
 }
 
