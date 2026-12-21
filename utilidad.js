@@ -380,11 +380,11 @@ function abrirVentaSuelta(v){
     try{
       const g=await guardarRemoto(r,v);
       ventasMaterial=[...ventasMaterial.filter(x=>x.folio!==g.folio),g];
-      d.close();dibujarUtilidad();by('notice').textContent=extra?.anulada?'Venta anulada.':'Venta de material guardada.';
+      d.close();dibujarUtilidad();by('notice').textContent=extra?.anulada?'Venta eliminada.':'Venta de material guardada.';
     }catch(error){by('error-suelta').textContent='No se pudo guardar. '+error.message}
   };
   f.onsubmit=e=>{e.preventDefault();if(!lineas.children.length){by('error-suelta').textContent='Agrega al menos un producto.';return}guardar()};
-  by('anular-suelta').onclick=()=>{if(confirm('¿Anular esta venta? Dejará de contar en el análisis.'))guardar({anulada:true})};
+  by('anular-suelta').onclick=()=>{if(confirm('¿Eliminar esta venta de material? Dejará de contar en el análisis.'))guardar({anulada:true})};
   d.showModal();
 }
 
