@@ -65,6 +65,7 @@ async function sincronizarCalendario(){
   }catch{if(activo())by('cal-sync').textContent='Sin actualización. Se muestran los últimos datos disponibles; se volverá a intentar.'}
   finally{leyendoCal=false}
 }
+by('imp-cal').onclick=()=>window.print();
 by('cal-prev').onclick=()=>{diaCal='';moverMesCal(-1)};
 by('cal-next').onclick=()=>{diaCal='';moverMesCal(1)};
 by('cal-todas').onclick=()=>{diaCal='';dibujarCalendario()};

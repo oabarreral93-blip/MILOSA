@@ -1,5 +1,5 @@
 const headers={
-  "Access-Control-Allow-Origin":"https://control-de-envios-obra-87c35.arcticnashi8.chatgpt.site",
+  "Access-Control-Allow-Origin":"https://oabarreral93-blip.github.io",
   "Access-Control-Allow-Headers":"authorization, apikey, content-type",
   "Access-Control-Allow-Methods":"POST, OPTIONS",
   "Cache-Control":"no-store"
@@ -29,11 +29,12 @@ Deno.serve(async req=>{
     let bin="";
     for(let i=0;i<bytes.length;i+=16384)bin+=String.fromCharCode(...bytes.subarray(i,i+16384));
     const servicio=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const registro=await fetch(Deno.env.get("SUPABASE_URL")+"/rest/v1/consultas_ia_milosa",{
-      method:"POST",headers:{apikey:servicio,Authorization:"Bearer "+servicio,"Content-Type":"application/json",Prefer:"return=minimal"},
-      body:JSON.stringify({correo:vendedor.correo})
+    const registro=await fetch(Deno.env.get("SUPABASE_URL")+"/rest/v1/rpc/registrar_consulta_ia",{
+      method:"POST",headers:{apikey:servicio,Authorization:"Bearer "+servicio,"Content-Type":"application/json"},
+      body:JSON.stringify({p_correo:vendedor.correo})
     });
     if(!registro.ok)return json({error:"No se pudo registrar la consulta. Vuelve a intentar."},503);
+    if(await registro.json()!==true)return json({error:"Se alcanzó el límite de consultas de IA de hoy. Vuelve a intentar mañana."},429);
     const respuesta=await fetch("https://api.openai.com/v1/chat/completions",{
       method:"POST",headers:{Authorization:"Bearer "+clave,"Content-Type":"application/json"},
       body:JSON.stringify({model:"gpt-4.1",store:false,max_completion_tokens:1800,response_format:{type:"json_object"},messages:[
