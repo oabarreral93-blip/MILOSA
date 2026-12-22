@@ -7,12 +7,12 @@ async function abrirEquipo(){
 by('pedir').onsubmit=async e=>{
   e.preventDefault();const boton=e.submitter;boton.disabled=true;
   try{
-    await api('/auth/v1/otp',{method:'POST',body:{email:by('email-usuario').value.trim(),create_user:true}});
+    await api('/auth/v1/otp',{method:'POST',body:{email:by('email-usuario').value.trim(),create_user:true,...datosCaptcha()}});
     by('verificar').hidden=false;mensaje.textContent='Revisa tu bandeja de entrada y la carpeta Spam para encontrar el código.';
   }catch(error){
-    mensaje.textContent=error.status===429?'Ya se solicitó un código recientemente. Revisa tu correo o espera un minuto antes de volver a pedirlo.':'No se pudo enviar el correo. Verifica la dirección y la configuración de entrega de Supabase.';
+    mensaje.textContent=!error.status?error.message:error.status===429?'Ya se solicitó un código recientemente. Revisa tu correo o espera un minuto antes de volver a pedirlo.':'No se pudo enviar el correo. Verifica la dirección y la configuración de entrega de Supabase.';
   }
-  finally{boton.disabled=false}
+  finally{boton.disabled=false;reiniciarCaptcha()}
 };
 by('verificar').onsubmit=async e=>{
   e.preventDefault();const entrada=by('codigo-usuario').value.trim();
