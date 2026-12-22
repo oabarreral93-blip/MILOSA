@@ -27,10 +27,11 @@ function vistaPrevia(archivo) {
 }
 adjunto.onchange = () => {
   const archivo = adjunto.files[0];
-  const valido = !archivo || ['image/jpeg','image/png','image/webp'].includes(archivo.type);
+  const formato = !archivo || ['image/jpeg','image/png','image/webp'].includes(archivo.type);
+  const valido = formato && (!archivo || archivo.size <= 15 * 1024 * 1024);
   vistaPrevia(valido ? archivo : null);
   if (!valido) {
-    adjunto.setCustomValidity('Selecciona una imagen JPG, PNG o WebP.');
+    adjunto.setCustomValidity(formato ? 'La imagen no puede pesar más de 15 MB.' : 'Selecciona una imagen JPG, PNG o WebP.');
     adjunto.reportValidity();
   }
 };
