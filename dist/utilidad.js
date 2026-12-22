@@ -391,38 +391,6 @@ async function ajustarCostos(ventas,aplicar){
   finally{document.querySelector('main').inert=false;dibujarUtilidad()}
 }
 
-// ---------- Simulador ----------
-function simularPrecio(){
-  const c=costos(),m2=num(by('sim-m2').value),km=num(by('sim-km').value),meta=num(by('sim-margen').value)/100;
-  const salida=by('sim-resultado');
-  if(m2<=0){salida.textContent='Escribe los m² de la losa para calcular.';return}
-  const hist=records.filter(r=>num(r.metros)>0);
-  const m2Hist=hist.reduce((s,r)=>s+num(r.metros),0);
-  const mlM2=m2Hist?hist.reduce((s,r)=>s+mlVigueta(r),0)/m2Hist:mlPorM2Defecto;
-  const varM2=m2Hist?hist.reduce((s,r)=>s+num(r.rigidizante)*num(c.costo.varRig)+num(r.islabon)*num(c.costo.varIsl)+num(r.baston)*num(c.costo.varBas),0)/m2Hist:0;
-  const mat=calcularMateriales(m2)||{bovedillas:0,mallas:0};
-  const bov=by('sim-peralte').value==='10'?'bov10':'bov15';
-  const costoMat=(mat.bovedillas*num(c.costo[bov])+mat.mallas*num(c.costo.malla)+mlM2*m2*costoUnitario(c,'vigueta',by('sim-peralte').value)+varM2*m2)*(1+num(c.merma)/100);
-  const mo=mlM2*m2*partesVigueta(c,by('sim-peralte').value).manoObra;
-  const viajes=num(c.capacidadViaje)>0?Math.ceil(m2/num(c.capacidadViaje)):1;
-  const flete=viajes*(num(c.fleteViaje)+num(c.descargaViaje)+2*km*num(c.fleteKm));
-  const fijosLosa=fijoDiario(c);
-  const C=costoMat+mo+flete+fijosLosa;
-  const f=esGeneral(c)?1.12:1;
-  const tarjeta=by('sim-tarjeta').checked?num(c.comisionTarjeta)/100:0;
-  const com=num(c.comisionVendedor)/100+tarjeta;
-  const tau=c.regimen==='pequeno'?.05:c.regimen==='simplificado'?.05/1.12:0;
-  const factorMeta=c.regimen==='utilidades'?meta/.75:meta;
-  const precio=margen=>{const d=1/f-com-tau-margen/f;return d>0?C/d:NaN};
-  const minimo=precio(0),sugerido=precio(factorMeta);
-  salida.replaceChildren(
-    el('div',{className:'util-kpis'},
-      tile('Costo total estimado',q(C),'Material y vigueta '+q(costoMat)+' · mano de obra '+q(mo)+' · flete '+q(flete)+' ('+viajes+' viaje'+(viajes>1?'s':'')+') · fijos del día '+q(fijosLosa)),
-      tile('Precio mínimo (sin ganar)',Number.isFinite(minimo)?q(minimo/m2)+' /m²':'—','Total '+q(minimo),'util-ojo'),
-      tile('Precio sugerido',Number.isFinite(sugerido)?q(sugerido/m2)+' /m²':'—','Total '+q(sugerido)+' para ganar '+pct(meta*100),'util-bien')),
-    el('p',{className:'hint',textContent:'Usa '+numero.format(Math.round(mlM2*100)/100)+' m lineales de vigueta por m²'+(m2Hist?' (promedio de tus envíos)':' (viguetas a 70 cm)')+' y suma un día de gastos fijos ('+q(fijoDiario(c))+').'}));
-}
-
 // ---------- Diálogos ----------
 function campoNum(nombre,etiqueta,valor,paso='0.01',extra=''){
   const l=el('label',{},etiqueta);
@@ -547,7 +515,6 @@ by('util-config-aviso').onclick=abrirConfigCostos;
 by('util-suelta').onclick=()=>abrirVentaSuelta(null);
 by('util-csv').onclick=exportarUtilidad;
 by('util-imprimir').onclick=()=>window.print();
-for(const id of ['sim-m2','sim-km','sim-margen','sim-peralte','sim-tarjeta'])by(id).addEventListener('input',simularPrecio);
 for(const id of ['cerrar-costos','cerrar-venta','cerrar-suelta'])by(id).onclick=()=>by(id).closest('dialog').close();
 // Actualización automática cada minuto mientras el apartado está abierto.
 setInterval(async()=>{
