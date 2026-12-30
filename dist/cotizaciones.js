@@ -154,7 +154,7 @@ function mostrarOrdenCompra(r,origen=r.etapa==='cotizacion'?'compras':'envios'){
     'Saldo actual por cobrar: '+pendiente,orden.observaciones].filter(Boolean).join('\n');
   if(clave)mostrarAnexoCompra(doc,clave,mensaje);
   else habilitarCompartirCompra(mensaje);
-  document.body.classList.add('imprimir-fabricacion');
+  document.body.classList.add('imprimir-fabricacion','una-copia');
   doc.focus();window.scrollTo(0,0);
 }
 

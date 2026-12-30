@@ -1,7 +1,9 @@
-// Build the two copies from the same on-screen order, including its issue time.
+// Build the printed sheets from the on-screen order, including its issue time.
+// Fabrication orders carry two half-letter copies; purchase orders ('una-copia') only one.
 function prepararMediaCarta(){
   document.getElementById('hojas-fabricacion')?.remove();
   if(!document.body.classList.contains('imprimir-fabricacion'))return;
+  const unaCopia=document.body.classList.contains('una-copia');
   const original=document.getElementById('documento');
   const contenedor=document.createElement('div');
   contenedor.id='hojas-fabricacion';
@@ -16,7 +18,8 @@ function prepararMediaCarta(){
     for(const selector of ['.membrete','h1','h1 + p'])contenido.append(original.querySelector(selector).cloneNode(true));
   }
   function cabe(){return contenido.getBoundingClientRect().bottom <= mitad.getBoundingClientRect().bottom - parseFloat(getComputedStyle(mitad).paddingBottom)}
-  function continuar(){hoja.append(mitad.cloneNode(true));pagina()}
+  function duplicar(){if(!unaCopia)hoja.append(mitad.cloneNode(true))}
+  function continuar(){duplicar();pagina()}
   function texto(p){
     const palabras=p.textContent.match(/\S+\s*|\s+/gu)||[];
     let linea=p.cloneNode(false);contenido.append(linea);
@@ -57,7 +60,7 @@ function prepararMediaCarta(){
     const copia=bloque.cloneNode(true);contenido.append(copia);
     if(!cabe()){copia.remove();continuar();contenido.append(copia)}
   }
-  hoja.append(mitad.cloneNode(true));contenedor.classList.remove('midiendo');
+  duplicar();contenedor.classList.remove('midiendo');
 }
 window.addEventListener('beforeprint',prepararMediaCarta);
 window.addEventListener('afterprint',()=>document.getElementById('hojas-fabricacion')?.remove());
